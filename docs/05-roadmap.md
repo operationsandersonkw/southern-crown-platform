@@ -1,3 +1,5 @@
+> **STATUS: NOT APPROVED. Superseded pending review of all 36 brief sections.** Only sections 01–06 have been received. The phases and dates below are a preliminary draft and will be rewritten.
+
 # Development Roadmap
 
 **Timeline:** today is 2026-12-10, which leaves 15 days to Christmas. The full brief is several months of work at the quality you asked for. Below is a **Christmas release** that is real and polished, followed by a planned continuation. Each phase ends with a test gate and a checkpoint with you.

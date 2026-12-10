@@ -1,5 +1,11 @@
 # Architecture (Proposed)
 
+> **Superseded in part by `11-technical-evaluations.md`:**
+> - quota behavior (§5 below is corrected there)
+> - two Firebase projects instead of one (proposed D16)
+> - the image design
+> - email-first inquiries (proposed D17)
+
 ## 1. Verdict on the preferred stack
 
 React + TypeScript + Vite + Firebase Auth + Firestore + Firebase Hosting + PWA + client-side PDF/Excel works on Spark, **with four adjustments**:
@@ -71,7 +77,7 @@ Why two Hosting sites instead of one app with an `/admin` route:
 | Hosting transfer | 360 MB/day | About 1–2 MB per visit, so roughly 200+ visits/day of headroom; photos come from Firestore, not Hosting |
 | Firestore egress | 10 GiB/month | Comfortable at local-barn traffic |
 
-If Spark limits are exceeded, the service stops temporarily (until the daily reset). **It never bills.** That is the safety property we want.
+**Corrected:** see `11-technical-evaluations.md` §1. Firestore read, write and delete quotas reset daily, one operation type at a time. Hosting transfer and Firestore outbound transfer are **monthly**, and a Hosting overrun disables the sites until the next month. Spark never bills.
 
 ## 6. Accounts and ownership plan
 
