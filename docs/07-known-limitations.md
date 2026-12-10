@@ -5,7 +5,7 @@
 3. **Backups are manual downloads**, with in-app reminders. There is no point-in-time recovery.
 4. **No scheduled jobs.** Monthly board invoices and reminders are owner-triggered.
 5. **No online card payments.** Payments are recorded manually; invoices can show Venmo or Zelle details.
-6. **Photo quality is capped** at about 1600 px, compressed. That is fine for the web but is not an archive of originals. Esther should keep her originals in Google Photos.
+6. **Photo quality is capped** at 2000 px (hero) and 1200 px (standard), compressed WebP. That is fine for the web but is not an archive of originals. Esther should keep her originals in Google Photos.
 7. **Quota behavior** differs by product (see `11-technical-evaluations.md` §1):
    - Firestore read, write and delete quotas reset daily, at about midnight Pacific.
    - Firestore and Hosting **transfer** quotas are monthly.

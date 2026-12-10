@@ -2,7 +2,7 @@
 
 | # | Date | Decision | Why | Status |
 |---|---|---|---|---|
-| D1 | 2026-12-10 | Firebase Spark only. No billing account is ever linked. | Free tier requirement; a quota overrun pauses service but never charges. | Approved in principle (Dec 10) |
+| D1 | 2026-12-10 | Firebase Spark only. No billing account is ever linked. | Free tier requirement; quota overruns stop that service for its window (daily or monthly) but never charge. | Approved in principle (Dec 10) |
 | D2 | 2026-12-10 | No Cloud Storage. Images are compressed in the browser and stored as chunked Firestore docs. | Storage needs Blaze for new projects. | Under review: see 11-technical-evaluations §3 (revised design) |
 | D3 | 2026-12-10 | No Cloud Functions. Inquiries are a validated create-only Firestore write. Recurring billing is owner-triggered. | Functions need Blaze. | Partly approved (manual board billing with draft review). Inquiries under review (D17) |
 | D4 | 2026-12-10 | Two Hosting sites (public site + admin PWA) in one project and one repo. | Keeps the code apart, gives clean PWA scope, and maps easily to a custom domain later. | Approved in principle (Dec 10); now delivered via two projects if D16 is approved |
