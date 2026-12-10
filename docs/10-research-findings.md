@@ -1,5 +1,10 @@
 # Research Findings Applied (from Donna's report, Dec 10, 2026)
 
+> The research report is supporting evidence, **not permission to publish** (§31). Where it conflicts with the brief, the brief governs:
+> - pasture board is a $500 placeholder
+> - Zelle is pending approval
+> - gift certificates sit inside the Riding Program page
+
 ## Applied
 - **Contact details confirmed** against Facebook: address, phone and email.
 - **Location line** for copy: "Just five minutes from Senoia Publix".
@@ -18,7 +23,7 @@
   - Anna Rodriguez (status unknown)
 - **Photos:** 11 Facebook images are on Katie's computer, not in this workspace. None is published until consent is recorded (see the media-consent fields in the schema). There are no current facility photos, which is the biggest content gap. The site design uses brand-colored layouts with clearly marked placeholders until Esther supplies photos.
 - **Testimonials:** two Facebook recommendations are stored as unapproved testimonials. Each needs the author's permission.
-- **Gift certificates** are already being sold this Christmas, so the website page is built in the Christmas release. Sale and redemption tracking in the app follows in Phase 8.
+- **Gift certificates** are already being sold this Christmas, so they appear in the Riding Program page. Sale and redemption tracking is a Christmas stretch goal (`05`).
 - **Pricing:** the internal prices are seeded unpublished (D12). Competitor benchmarks are kept here for Esther's reference only.
 
 ## Questions for Esther (after the reveal; all non-blocking)

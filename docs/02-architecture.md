@@ -1,86 +1,122 @@
-# Architecture (Proposed)
+# Architecture (Revised Dec 10, 2026, against the full brief)
 
-> **Superseded in part by `11-technical-evaluations.md`:**
-> - quota behavior (§5 below is corrected there)
-> - two Firebase projects instead of one (proposed D16)
-> - the image design
-> - email-first inquiries (proposed D17)
+## 1. Stack
+React 18, TypeScript (strict), Vite, React Router, Firebase JS SDK (Auth and Firestore), `vite-plugin-pwa`, `pdf-lib`, SheetJS CE (from the official cdn.sheetjs.com tarball, lazy-loaded), Zod for schemas, Vitest, `@firebase/rules-unit-testing` with the emulators, and Playwright for end-to-end tests. Fonts (Cinzel, Cormorant Garamond, Lato) are self-hosted. All of these are free; none carries a recurring cost.
 
-## 1. Verdict on the preferred stack
+## 2. Firebase projects (D16 approved; demo project proposed as D21)
 
-React + TypeScript + Vite + Firebase Auth + Firestore + Firebase Hosting + PWA + client-side PDF/Excel works on Spark, **with four adjustments**:
+| Project | Contents | Hosting site | Public access |
+|---|---|---|---|
+| **sce-business** | All business data, settings, website **drafts**, the private media library, audit log | Admin PWA | None |
+| **sce-website** | Site mode, published content, published media, publisher allowlist | Public website | Read of published content only |
+| **sce-demo** *(proposed D21)* | Same schema as business, fictional data only | None (the admin PWA switches to it) | None |
 
-| Area | Problem on Spark | Proposed answer |
-|---|---|---|
-| Image storage | Cloud Storage for Firebase needs Blaze for new projects (since late 2024; existing Spark buckets lost access in 2026). | Photos are resized and compressed in the browser (WebP, ~1600px max, about 150–350 KB each) and stored as chunked documents in Firestore. Public pages show approved images only. Size is capped in rules. A gallery of about 150 photos uses roughly 50 MB of the 1 GiB quota. Brand and logo assets ship in the build. |
-| Inquiry form | No Cloud Functions, so no server-side validation, email or SMS. | The form writes straight to a create-only `inquiries` collection. Rules validate field types and lengths and block reading. A honeypot field and client throttling cut spam. Esther sees an unread badge in the app. **No email notification** without a paid or third-party service (see Known Limitations). |
-| Backups | Managed Firestore export/import and PITR need Blaze. | An owner-only "Back up now" button downloads a complete JSON snapshot plus an Excel workbook. "Restore from backup" re-imports it. The app reminds Esther when the last backup is more than 30 days old. |
-| Recurring jobs | No scheduler on Spark. | Monthly board invoicing is a guided one-tap "Generate December board invoices" with a preview first. It is never automatic. |
+All three are on Spark with no billing account. They are owned by the custodian account during the build and transferred per `12-handoff-plan.md`.
 
-Everything else (Auth, Firestore, Hosting, custom domains, multiple Hosting sites) is free on Spark.
+## 3. Authentication and authorization (business project)
 
-## 2. Topology
+**Sign-in and invitation**
+- Google sign-in (Esther uses Gmail). Email and password is a fallback.
+- **Invitation-only.** Firebase Auth lets any Google user sign in, but rules deny everything unless an `invitations/{email}` doc matches `request.auth.token.email` with `email_verified`.
+- On that first sign-in, the user creates their own `users/{uid}` doc, and rules allow it **only** with the invited role and permissions.
 
+**Roles and permissions**
+- Roles: `owner`, or `staff` (disabled until enabled).
+- Permission flags: `finance`, `lessons`, `horses`, `care`, `website`, `publish`, `inquiries`, `events`, `exports`, `settings`, `users`.
+- Owners implicitly hold all of them, and only an owner can grant `publish`, `finance` or `users`.
+
+**How the rules enforce it**
+- Rules secure whole documents, so financial data lives in finance-only collections (see `03`). Operational docs (lessons, horses, care notes) carry no money.
+- Financial records are **create-only**: corrections are new reversal docs. Finalized invoices are immutable apart from `void` fields and the cached paid total.
+- Every financial command writes an `auditLog` entry and a `commands/{id}` idempotency doc in the same transaction (see `04` §0).
+
+**Testing**
+- The rules test suite (emulator) covers each role and each collection: unauthenticated, signed in but not invited, staff without finance, staff with finance, and owner. It runs before every deploy.
+
+## 4. Cross-project publishing (§04, §09, and your requirement 1)
+
+**Principle:** the browser holds **no privileged credentials**. Each project trusts only its own Firebase Auth and its own rules.
+
+1. **Authorization in the business project.** Only users with `publish` (owner by default) can create a `publications/{id}` request. It records the exact set of pages, sections and media being published, a diff summary, and who approved it.
+   - Rules require every included media item to be `approvedByOwner == true`, with photographer permission `granted` and, if it contains minors, parent consent `granted`.
+2. **Authorization in the website project.** Esther signs in to the website project's own Auth with the same Google account; on Android this is one extra tap the first time, then it is remembered.
+   - Website rules accept writes **only** from a UID listed in `publishers/{uid}`. That list is set once at setup by the console owner; the app cannot write it.
+   - Website rules check **field shape** for every public collection: `keys().hasOnly([...])`, types and size limits. Even a bug cannot copy a private field, such as a client name or a price marked hidden, into a public document.
+3. **Data path.** The admin app builds the public payload from a **whitelist projection**: only fields marked public in the shared Zod schemas, and only items whose state is `public`. It writes the payload to the website project.
+4. **Atomic switch and failure recovery.**
+   - Media variants are uploaded first under version-addressed IDs, so retrying is safe.
+   - Pages are written under `publications/{pubId}/…`.
+   - A final single write flips `site/current.publicationId`.
+   - If anything fails, the previous publication stays live and the request is marked `failed` and can be resumed.
+   - Unreferenced old media is cleaned up after a successful publish.
+5. **Modes and unpublish.**
+   - Site modes are `private` (the default), `coming_soon` and `published`.
+   - Unpublish flips the mode to `private` first, which hides content immediately because rules gate public reads on the mode. It then deletes the published content, so it is genuinely removed.
+6. **Preview.** The preview renders drafts **inside the business project**, using the exact same site components (shared package), in mobile and desktop frames. Drafts never exist in the public project.
+
+## 5. Public website
+- **Navigation:** Home · About · Riding Program · Boarding · Experiences (hidden until approved) · Contact.
+- **Content sources:**
+  - The site reads `site/current`, then one page doc per page viewed, then images through `MediaStore` (D18).
+  - Image variants are cached in the browser by `id@version`.
+  - Code and fonts come from Hosting.
+- **Before launch:** a neutral holding page, plus an `X-Robots-Tag: noindex` header and a disallowing `robots.txt`. Both are removed by a documented launch step.
+- **Inquiries (D17):**
+  - `mailto:` links with a prefilled subject and body, tap-to-call and tap-to-text.
+  - **No database form is built.** It is documented as a future enhancement in `07`.
+- **Custom domain:** added later in Hosting settings, with no rebuild.
+
+## 6. Admin PWA (Android-first)
+- **Navigation:** a bottom bar adapted to enabled modules: Today · Clients · Horses · Money · More.
+  - A floating `+` holds the quick actions from §10, filtered by enabled modules and permissions.
+- **Input:**
+  - Touch targets of at least 48 px.
+  - Pickers and recent items instead of typing.
+  - Search across clients, riders and horses from a locally cached index.
+- **Brand:**
+  - Cream backgrounds, navy navigation, green accents, WCAG AA contrast.
+  - Logo, monogram, colors, fonts and invoice branding are editable in Settings.
+  - Esther's original crest can be chosen as the primary logo.
+- **Offline:**
+  - Operational records (notes, care notes, scheduled lessons) can be created offline and sync later.
+  - **Financial commands need a connection,** because Firestore transactions don't run offline. The UI says so clearly rather than failing silently.
+
+## 7. Demo environment (§32): proposed D21
+**Recommended: a separate `sce-demo` Firebase project.**
+- The admin app has an "Explore demo" switch that re-initializes the app against the demo project.
+- A persistent "DEMO: fictional data" banner and an obvious **Exit demo** button.
+- "Reset demo" reseeds it.
+- Production data and reports can never contain demo records, because they sit in a different database.
+- **Alternative:** an in-browser demo with a local data adapter. It needs no third project, but it is more code and less faithful to real behavior.
+
+## 8. Code structure
 ```
-GitHub repo (new, independent)          Firebase project: southern-crown-* (Spark)
-└── monorepo                             ├── Hosting site A: public website
-    ├── apps/site   (Vite, public)  ───▶ │     <project>.web.app → later www.<domain>
-    ├── apps/admin  (Vite, PWA)     ───▶ ├── Hosting site B: management app
-    ├── packages/shared (types,          │     <project>-admin.web.app → later app.<domain>
-    │    brand tokens, money utils)      ├── Firestore (rules-enforced)
-    └── firestore.rules + tests          └── Authentication (Google sign-in + allowlist)
+apps/admin        Admin PWA
+apps/site         Public site shell
+packages/domain   Pure-TS financial engine and business rules (no Firebase imports; heavily unit-tested)
+packages/data     Firestore repositories; runs engine "posting plans" in transactions
+packages/schema   Zod schemas, including the public-field whitelist shared with website rules tests
+packages/site-ui  Site page/section components (used by the site and the admin preview)
+packages/ui       Brand tokens and app components
+rules/            business.rules, website.rules, demo.rules + tests
 ```
+**Engine pattern:**
+- Every financial action is a *command* (for example `completeLesson` or `runBoardBatch`).
+- The engine turns it into a **posting plan**: the exact documents to create.
+- The UI shows that plan as the **preview**. Retroactive allocation, the board batch and corrections all preview exactly what will be written.
+- `packages/data` commits the plan in one Firestore transaction (at most 500 writes; batches split by account if needed).
+- **Preview equals result.**
 
-Why two Hosting sites instead of one app with an `/admin` route:
-- Public visitors never download admin code.
-- Each site gets its own PWA manifest and service-worker scope, so the "Southern Crown" app icon opens straight into management.
-- A custom domain later maps `www` to the site and `app` to admin, with no rebuild.
-- Each site can be redeployed on its own.
+## 9. Quotas and capacity
+See `11-technical-evaluations.md` §1. All capacity figures are **estimates, not guarantees**. Phase 0 verifies the actual behavior on the real projects.
 
-## 3. Security model
+Because business and website are separate projects, a website traffic problem cannot affect Esther's business app (D16).
 
-- **Authentication**: Google sign-in, since Esther already uses Gmail. Email and password is a fallback. Signing in does not grant access by itself. A user needs an active doc at `users/{uid}`, and only the owner can write those.
-- **Authorization**: Firestore rules read `users/{request.auth.uid}` for role and permissions: `finance`, `lessons`, `horses`, `website`, `inquiries`, `exports`. This avoids custom claims, which need the Admin SDK on a server.
-- **Data placement follows permissions.** Rules secure whole documents, not fields, so money never sits in operational documents. Horse care lives in `horses`; board rates and charges live in `boardAgreements` and `invoices`.
-- **Public read is limited to `sitePublished/*`, `sitePublishedMedia/*` and `siteStatus`.** Nothing else is readable without auth.
-- **Private preview**: drafts live in `siteDraft/*` and `siteMedia/*` and need the `website` permission. The admin app renders the real site components against the draft data. Even the deployed public bundle has no content of its own, because it fetches content from `sitePublished`. Before launch that collection is empty and `siteStatus.mode` is `private`, so the public URL only shows a neutral holding page.
-- **Site modes**:
-  - `private`: neutral holding page, no business details, `noindex`
-  - `coming_soon`: branded page with approved details only
-  - `published`
-  - Going back to unpublished: the owner taps Unpublish, which clears `sitePublished` and switches the mode back.
-- **Pre-launch crawler protection**: an `X-Robots-Tag: noindex` header in `firebase.json` plus `robots.txt` disallow. Both are removed by a documented launch step.
-- **Rules tests**: `@firebase/rules-unit-testing` on the emulator, run before every deploy. Tests cover anonymous, signed-in-but-not-allowlisted, staff with and without finance, and owner.
-- **Audit log**: financial creates, edits and voids write an `auditLog` entry in the same batch. Rules make these entries append-only.
+## 10. Deployment (decision needed: Q3 in `08`)
+**Option A (recommended).** Deploy from the build environment with the Firebase CLI using a **deploy-only service account** created by the custodian.
+- Roles: Hosting Admin, Firebase Rules Admin, Cloud Datastore Index Admin.
+- It is stored only as a build-environment secret, never in the browser or the repo, and is **deleted at handoff**.
 
-## 4. Front-end
+**Option B.** Katie runs `firebase deploy` on her own computer, following scripted steps.
 
-- React 18 + TypeScript + Vite + React Router
-- TanStack Query over the Firestore SDK, with Firestore offline persistence so the barn's weak signal is tolerated
-- UI is custom components on CSS variables from the brand tokens. No heavy UI kit, to keep the "boutique" look and small bundles.
-- Admin layout is mobile-first:
-  - Bottom tab bar: Today · Clients · Horses · Money · More
-  - Floating "+" quick actions: Record lesson, Record payment, New invoice, Add expense
-  - Touch targets at least 48 px, pickers instead of typing, instant local search
-- PWA via `vite-plugin-pwa`: installable on Android Chrome, offline shell, update prompt
-- PDF: `pdf-lib` (MIT) for invoices, statements and receipts, lazy-loaded
-- Excel/CSV: SheetJS CE from the official cdn.sheetjs.com tarball. The npm-registry copy is old and has advisories. It is lazy-loaded.
-- Money is stored as **integer cents** and dates as ISO `YYYY-MM-DD` in America/New_York.
-
-## 5. Spark quota check (expected use)
-
-| Resource | Spark limit | Expected |
-|---|---|---|
-| Firestore reads | 50k/day | Under 3k/day (one admin user, a small public site with cached content) |
-| Firestore writes | 20k/day | Under 500/day |
-| Firestore storage | 1 GiB | Under 150 MB, including photos |
-| Hosting transfer | 360 MB/day | About 1–2 MB per visit, so roughly 200+ visits/day of headroom; photos come from Firestore, not Hosting |
-| Firestore egress | 10 GiB/month | Comfortable at local-barn traffic |
-
-**Corrected:** see `11-technical-evaluations.md` §1. Firestore read, write and delete quotas reset daily, one operation type at a time. Hosting transfer and Firestore outbound transfer are **monthly**, and a Hosting overrun disables the sites until the next month. Spark never bills.
-
-## 6. Accounts and ownership plan
-
-1. Create a **dedicated Google account** for the business, for example a new `southerncrown.admin@…` Gmail. Do not use your personal or company account. This account creates and owns the Firebase project and a GitHub account or organization for the repo.
-2. You get temporary Owner access to build it.
-3. At handoff: add Esther's Gmail as Firebase Owner, make her the in-app `owner`, transfer the repo, give her the dedicated account's credentials and recovery setup, then remove your access. This is documented in `09-handoff.md`.
+The Firebase APIs are reachable from this environment.

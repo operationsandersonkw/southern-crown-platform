@@ -1,5 +1,13 @@
 # Technical Evaluations (requested Dec 10, 2026)
 
+> **Status after the full-brief review:**
+> - §2 (two projects): **approved (D16)**.
+> - §3 (images): **conditionally approved (D18)**, pending the P0 spike.
+> - §4: **email inquiries approved (D17)**. The protected form is **not built**; it is recorded as a future enhancement only.
+> - §5: approved and moved to `12-handoff-plan.md`.
+> - All capacity figures are estimates, not guarantees.
+> - Cross-project publishing security is now in `02` §4 (D22).
+
 **Verification note.** The Firebase and Google Cloud documentation sites could not be opened directly from the build environment. The facts below come from web searches that quoted the official pages (sources are listed at the end). Items marked **[verify]** are confirmed in the Phase 0 spike, against the real project and its Usage dashboard, before anything depends on them.
 
 ---
@@ -120,8 +128,7 @@
   - "Schedule a visit" and "Ask about lessons or boarding" buttons open Esther's email app with the subject and a short form already filled in (rider level, interest, best time to call).
   - Alongside: tap-to-call, tap-to-text, and a link to her Facebook Messenger.
   - The address is already public on Facebook. There is nothing to abuse, no quota risk, and no third party.
-- **Build the protected in-app form** (all layers above) behind a Website Studio toggle that is **off**.
-  - It is switched on only after the Phase 0 spike confirms App Check works on Spark without billing, and after Esther agrees.
+- **The protected in-app form is not built** (Katie's instruction, Dec 10). The layers above are recorded for a future enhancement.
 - **No paid or third-party form relay** (Formspree, Web3Forms and similar), because it would send visitor data to an outside company. It stays listed as an option for later.
 
 ---

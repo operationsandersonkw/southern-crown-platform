@@ -1,15 +1,19 @@
-# Known Limitations (Spark plan)
+# Known Limitations
 
-1. **Inquiries start email-based** (proposed D17): prefilled email, tap-to-call and tap-to-text. The protected in-app form exists but stays off until App Check is verified on Spark. With the form on, there is still no automatic email or SMS alert, only an in-app badge.
-2. **No automatic push notifications.** FCM sending needs a server.
-3. **Backups are manual downloads**, with in-app reminders. There is no point-in-time recovery.
-4. **No scheduled jobs.** Monthly board invoices and reminders are owner-triggered.
-5. **No online card payments.** Payments are recorded manually; invoices can show Venmo or Zelle details.
-6. **Photo quality is capped** at 2000 px (hero) and 1200 px (standard), compressed WebP. That is fine for the web but is not an archive of originals. Esther should keep her originals in Google Photos.
-7. **Quota behavior** differs by product (see `11-technical-evaluations.md` §1):
-   - Firestore read, write and delete quotas reset daily, at about midnight Pacific.
-   - Firestore and Hosting **transfer** quotas are monthly.
-   - A Hosting transfer overrun **disables the website until the 1st of the next month**. Images are served from Firestore and cached in the browser to keep Hosting transfer small.
-   - It is never billed.
-8. **App Check monthly allowance** is 10k reCAPTCHA assessments. If it runs out while enforcement is on, the public site's database requests fail for the rest of the month. Mitigated by a long token lifetime, and avoided entirely while inquiries are email-based.
-9. **Offline use**: viewing and recording work offline and sync later. Invoice numbering needs a connection.
+## Free-tier (Spark)
+- **Capacity estimates are estimates, not guaranteed capacity.** Actual behavior is verified in P0 and watched on the Usage dashboard.
+- **Quotas behave differently by product** (`11` §1).
+  - Firestore reads, writes and deletes reset daily, at about midnight Pacific.
+  - Firestore and Hosting **transfer** limits are monthly.
+  - Going over the Hosting transfer limit disables the public site until the 1st of the next month. The business app is in a separate project and is unaffected.
+- **No server code:** no automatic emails, SMS, push notifications or scheduled jobs. Monthly board billing and reminders are started by Esther.
+- **Backups are manual downloads,** with reminders. There is no point-in-time recovery.
+- **Photos** are stored as compressed variants, up to 2000 px for hero images and 1200 px standard. Originals are not archived; Esther keeps those in Google Photos.
+
+## Product
+- **Inquiries** arrive by email, call or text, and Esther logs them by hand in the tracker.
+  - *Future enhancement:* a public database inquiry form. It would need App Check (10k free checks a month), anonymous-auth throttling and a daily cap (see `11` §4). Not built.
+- **No online payments, card storage or bank connections.** Payments are recorded manually.
+- **Offline:** viewing, notes and scheduling work offline. Financial actions need a connection.
+- **Not tax accounting.** Exports are for her accountant.
+- **January items** (if DF1–DF6 are approved): shows, the events workflow, recurring lessons and conflict warnings, the staff management UI, the event-performance report.

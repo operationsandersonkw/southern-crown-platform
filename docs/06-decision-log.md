@@ -1,24 +1,34 @@
 # Decision Log
 
-| # | Date | Decision | Why | Status |
-|---|---|---|---|---|
-| D1 | 2026-12-10 | Firebase Spark only. No billing account is ever linked. | Free tier requirement; quota overruns stop that service for its window (daily or monthly) but never charge. | Approved in principle (Dec 10) |
-| D2 | 2026-12-10 | No Cloud Storage. Images are compressed in the browser and stored as chunked Firestore docs. | Storage needs Blaze for new projects. | Under review: see 11-technical-evaluations §3 (revised design) |
-| D3 | 2026-12-10 | No Cloud Functions. Inquiries are a validated create-only Firestore write. Recurring billing is owner-triggered. | Functions need Blaze. | Partly approved (manual board billing with draft review). Inquiries under review (D17) |
-| D4 | 2026-12-10 | Two Hosting sites (public site + admin PWA) in one project and one repo. | Keeps the code apart, gives clean PWA scope, and maps easily to a custom domain later. | Approved in principle (Dec 10); now delivered via two projects if D16 is approved |
-| D5 | 2026-12-10 | Roles live in `users/{uid}` docs that rules read, not custom claims. | Custom claims need a server. | Proposed |
-| D6 | 2026-12-10 | Financial data lives in separate collections from operational data. | Rules protect whole documents, not fields. | Proposed |
-| D7 | 2026-12-10 | Public content is served only from `sitePublished`, which an owner Publish action fills. | A real private preview, not security by obscurity. | Approved in principle (Dec 10) |
-| D8 | 2026-12-10 | Money is stored in integer cents; issued invoices are immutable and corrected by void and reissue. | Accounting integrity. | Proposed |
-| D9 | 2026-12-10 | A dedicated business Google account owns the project and repo. | Clean handoff, nothing tied to personal accounts. | Approved in principle with conditions: see 11-technical-evaluations §5 |
-| D10 | 2026-12-10 | Google sign-in plus an allowlist. | Esther already uses Gmail, so she needs no new password. | Proposed |
-| D11 | 2026-12-10 | Use **Cinzel** (free, OFL) in place of **Trajan Pro** from the brand board. | Trajan Pro is a commercial Adobe font, and self-hosting it on the web needs a paid license. Cinzel is a free font in the same Roman-capital style and the brief names it. | Approved (Dec 10) |
-| D12 | 2026-12-10 | Seed the service catalog with the known internal prices, all `showOnWebsite: false`: lesson $75, 4-pack $240, 8-pack $440, full board $750/mo. | Esther can bill from day one. Whether to publish prices is her call. | Approved: prices hidden until Esther approves |
-| D13 | 2026-12-10 | Address display is a setting: full street address or "Senoia, GA – directions on request". Default is the city only. | The property is also a private residence. | Approved (Dec 10) |
-| D14 | 2026-12-10 | Service area defaults to the brief's list, plus Fayette County and Hampton from her Facebook About. Editable. | It matches what she publishes herself. | Proposed |
-| D15 | 2026-12-10 | Parties and photo sessions are built as an Events section that stays unpublished. | The report marks them as proposed, not existing services. | Revised: party and photo packages preconfigured as editable drafts that Esther can activate or deactivate |
-| D16 | 2026-12-10 | Use two Firebase projects: Business (private) and Website (public, published content only). | Quota and security isolation: public traffic can't exhaust or expose business data. | Proposed: needs your OK |
-| D17 | 2026-12-10 | Inquiries start email-based. The protected Firestore form, with App Check, anonymous-auth throttle and a daily cap, is built but toggled off. | No free safeguard set guarantees flood resistance, and the App Check allowance is a single point of failure. | Proposed: needs your OK |
-| D18 | 2026-12-10 | Images are stored as size variants (480/1200/2000 px WebP) in their own documents, kept apart from content, cached in the browser by version, behind a `MediaStore` interface. | Firestore's 1 MiB document limit, transfer budget, and a future migration path. | Proposed |
-| D19 | 2026-12-10 | Approved in principle: downloadable backups with a **tested** restore. Editable branding, with Esther's original logo kept. Placeholder imagery. Universal enable/disable that never deletes history. | Your approval on Dec 10. | Approved in principle |
-| D20 | 2026-12-10 | Basic expense recording and income/expense summaries are **not** deferred by default. | Your instruction. | Approved |
+Every approval remains subject to Katie's approval of the revised plan, now that the full brief has been reviewed.
+
+| # | Decision | Status |
+|---|---|---|
+| D1 | Firebase Spark only. No billing account is ever created or linked. | Approved |
+| D2 | No Cloud Storage or Cloud Functions; neither is available on Spark. | Approved (consequence of D1) |
+| D3 | No scheduled jobs. Monthly board billing is manual, with a draft review. | Approved |
+| D4 | Separate Hosting sites for the public website and the private app. | Approved (delivered through D16) |
+| D5 | Roles and permissions live in `users/{uid}` documents that rules check, not custom claims (those need a server). Access is invitation-only. | Proposed |
+| D6 | Financial data lives in finance-only collections; rules secure whole documents. | Proposed |
+| D7 | Authenticated private preview. The public site shows only published content, gated by site mode. | Approved |
+| D8 | Money in integer cents. Finalized invoices are immutable. Corrections are reversals. | Approved (§24, §27) |
+| D9 | A neutral custodian account, created by Katie as herself with MFA. No impersonation. Esther accepts ownership herself. | Approved |
+| D10 | Google sign-in (Esther's own Gmail), with email and password as a fallback. | Proposed |
+| D11 | Cinzel instead of Trajan Pro. | Approved |
+| D12 | Seeded internal prices; public price visibility off until Esther approves. | Approved |
+| D13 | Street address hidden by default; "Senoia, GA" shown publicly. | Approved |
+| D14 | Service area: the brief's list, editable. Fayette County and Hampton (from Facebook) available as an option. | Proposed |
+| D15 | Party and photography packages seeded as disabled editable drafts. | Approved (§19, §20) |
+| D16 | Two Firebase projects: private business and public website. | **Approved** |
+| D17 | Email, call and text inquiries; no public database form before Christmas (deferred entirely). | **Approved** |
+| D18 | Images stored in Firestore as size variants, with separate metadata, browser caching and a `MediaStore` abstraction. | Conditionally approved: subject to the P0 spike (quality, caching, storage, bandwidth) |
+| D19 | Manual backup download and a **tested** restore; 30-day reminder. | Approved |
+| D20 | Basic expenses and income and expense summaries are core Christmas scope. | Approved |
+| D21 | Demo as a separate third Firebase project (`sce-demo`). | **Proposed: needs approval** |
+| D22 | Cross-project publish: the browser holds no privileged credentials. The website project accepts writes only from allowlisted publisher UIDs. Public fields are whitelisted and shape-validated in rules. An atomic pointer switch allows resumable failure recovery. | **Proposed: needs approval** |
+| D23 | A pure-TypeScript financial engine produces "posting plans". Previews show exactly what will be committed. Each command commits in one transaction, with an idempotency key and an audit entry. | Proposed |
+| D24 | Deterministic document IDs for lesson settlements, horse-use credits, board months and care lines, so duplicates are impossible even under concurrent use. | Proposed |
+| D25 | Cash-basis operational reports, with charges and noncash credits shown separately. Not a tax ledger. | Proposed (§27) |
+| D26 | Deploy with a deploy-only service account stored as a build-environment secret, deleted at handoff (Option A), or Katie deploys locally (Option B). | **Needs decision (Q3)** |
+| D27 | Christmas scope = the MGR in `05`. Gift certificates are a stretch goal. Deferrals DF1–DF6. | **Needs approval** |
+| D28 | Only the owner settles lessons at Christmas. Staff lesson recording with settlement is designed with the staff UI (DF5). | Proposed |
