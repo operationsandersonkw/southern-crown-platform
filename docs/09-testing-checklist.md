@@ -42,3 +42,17 @@ How each test is checked:
 | T18 | Quota behavior observed on the Usage dashboard (P0 spike) | M |
 | T19 | Accessibility: WCAG AA contrast, 48 px targets, screen-reader labels; Lighthouse 90+ | M |
 | T20 | Desktop layouts for Studio, reports and statements | M |
+
+## Mobile testing without an Android device (approved approach)
+| Method | Cost | Covers |
+|---|---|---|
+| Automated Playwright runs with Pixel and Galaxy device profiles (Claude runs these and sends screenshots) | Free | Layout, touch targets, flows, accessibility checks |
+| Chrome DevTools device mode on Katie's computer | Free | Quick visual review |
+| **Android Studio emulator** (free, Windows or Mac) with a Google Play system image | Free | PWA install, standalone mode, Google sign-in in the installed app, share sheet, offline mode, file and photo picker |
+
+**Tests that need a physical Android phone** (at handoff, ideally Esther's own):
+1. Real camera capture and upload of full-size phone photos (T16, T17)
+2. Performance on a mid-range phone over weak cellular signal at the barn
+3. Real-world ergonomics: outdoor glare, one-handed use
+
+Everything else can be done with the emulator.

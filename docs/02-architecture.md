@@ -120,3 +120,16 @@ Because business and website are separate projects, a website traffic problem ca
 **Option B.** Katie runs `firebase deploy` on her own computer, following scripted steps.
 
 The Firebase APIs are reachable from this environment.
+
+## 11. Safeguards added Dec 11 (D31 to D37)
+- **Limits of cross-project enforcement.** The website project's rules **cannot read or verify documents in the business project.** Consent, approval and placeholder checks are enforced by the **business** project's rules on the `publications` request, and by the admin app's whitelist projection. The website project independently enforces only:
+  - who may write (the publisher allowlist)
+  - the shape, types, sizes and nesting of public documents
+  - that reads are scoped to the active publication
+
+  A compromised publisher account could therefore publish unapproved material. This is mitigated by owner-only publish rights, MFA on the owner account, and the publication history.
+- **Unpublish** blocks further public reads immediately (rules check the active publication). Content already downloaded or cached by visitors, search engines or archives **cannot be recalled remotely.**
+- **Coming soon** serves only a separate `comingSoon` document (logo, short message, contact links), never page content.
+- **Demo** builds have no website configuration and no publish code path.
+- **Offline and trusted devices:** see D37.
+- **Rules testing** covers direct SDK access with malformed, oversized, wrongly-typed, unauthorized and replayed writes, not just UI flows.

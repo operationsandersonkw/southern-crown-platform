@@ -1,6 +1,6 @@
 # Development Roadmap (Revised against all 36 sections)
 
-**Status: PROPOSED. Awaiting Katie's approval. No application code or accounts until it is approved.**
+**Status: APPROVED Dec 11, 2026.** P0 is in progress. Stretch goal priority: gift certificates, then scheduled announcements. Parties and photography are editable, activatable and invoiceable via custom invoices at Christmas (D29). The December 23 target never overrides financial integrity, privacy or security.
 
 ## Reality check
 - The full brief is roughly **8–10 weeks** of conventional development.
@@ -59,12 +59,12 @@ Phases overlap because the engine work runs alongside the screens. Gates are fir
 | **P4 Money** | Dec 16–20 | Invoices and PDF, payments and allocation, statements, expenses, dashboard, summaries, inquiry tracker. | T8; exports reconcile to the ledger; the "Verify balances" tool is clean. |
 | **P5 Website** | Dec 17–21 | Site app, Studio, media pipeline, preview, publish and unpublish, holding page. | T11 and T12 (publish authorization) pass; the logged-out public URL shows no draft content. |
 | **P6 Readiness** | Dec 20–22 | Reports and Excel, backup and **restore test**, welcome and checklist, demo seed, gift certificates (stretch). | Restore test into a scratch project matches record counts and balances. Demo isolation is verified. |
-| **P7 Acceptance** | Dec 22–23 | Full §34 run, Katie's Android session, desktop check, accessibility audit, Lighthouse, production deploy, handoff kit, printed quick-start card. | Christmas readiness report. |
+| **P7 Acceptance** | Dec 22–23 | Full §34 run, Katie's mobile test session (see `09` for which tests need a physical device), desktop check, accessibility audit, Lighthouse, production deploy, handoff kit, printed quick-start card. | Christmas readiness report. |
 | Buffer | Dec 24 | — | — |
 
 **Scope checkpoint on Dec 19:** anything at risk is moved behind its module toggle, with your approval, rather than rushed.
 
-## Katie's time needed
+## Katie's time needed (device-independent: see `09`)
 - **Dec 11:** about 45 minutes, creating the accounts and projects with my checklist.
 - **Short Android test sessions:** Dec 15, Dec 18, Dec 21 and Dec 23, about 20–30 minutes each.
 - **Approvals:** at each phase report.

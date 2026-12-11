@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.firebase/
+*.log
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+.env*
+!.env.example
+*-sa-key*.json
+service-account*.json
+.DS_Store

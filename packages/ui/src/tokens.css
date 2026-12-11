@@ -1,0 +1,35 @@
+/* Southern Crown Equestrian: Equestrian Heritage design tokens.
+   Every value here can be overridden at runtime from Settings > Brand & Appearance.
+   Contrast ratios are estimates; they are verified with an automated contrast audit in P2. */
+:root {
+  /* Brand palette (approved) */
+  --sce-navy: #0F2347;
+  --sce-green: #3B553F;
+  --sce-taupe: #B8A892;
+  --sce-cream: #F7F3EA;
+  --sce-gold: #C9A463;
+
+  /* Derived neutrals */
+  --sce-ink: #1B2433;          /* body text on cream */
+  --sce-ink-muted: #4A5262;    /* secondary text on cream */
+  --sce-line: #DDD3C3;         /* hairlines */
+  --sce-paper: #FFFFFF;
+  --sce-navy-ink: #F7F3EA;     /* text on navy */
+  --sce-gold-text: #8A6A2E;    /* gold dark enough to use as text on cream */
+  --sce-danger: #9B2C2C;
+  --sce-success: #2F5A3A;
+
+  /* Typography (free, self-hosted) */
+  --sce-font-brand: 'Cinzel', 'Times New Roman', serif;
+  --sce-font-display: 'Cormorant Garamond', Georgia, serif;
+  --sce-font-body: 'Lato', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sce-tracking-brand: 0.18em;
+
+  /* Spacing, radius, touch */
+  --sce-space-1: 4px;  --sce-space-2: 8px;  --sce-space-3: 12px;
+  --sce-space-4: 16px; --sce-space-5: 24px; --sce-space-6: 32px;
+  --sce-space-7: 48px; --sce-space-8: 72px;
+  --sce-radius-sm: 4px; --sce-radius: 8px; --sce-radius-lg: 14px;
+  --sce-touch: 48px;
+  --sce-shadow: 0 1px 2px rgba(15, 35, 71, .06), 0 4px 16px rgba(15, 35, 71, .06);
+}

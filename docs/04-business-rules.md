@@ -1,5 +1,7 @@
 # Business and Financial Rules (Revised against the full brief)
 
+⚙ defaults Q-B1 to Q-B7 are **provisional** (D38). They are shown as "unconfirmed" in Settings until Esther reviews them.
+
 The ⚙ symbol marks a **documented default**. Each one is editable in Settings, flagged in `08` for confirmation, and never changed silently. Acceptance tests (§34) are cited as **T#** in the order listed in `09`.
 
 ## 0. Ledger principles (§27)
@@ -34,9 +36,15 @@ The ⚙ symbol marks a **documented default**. Each one is editable in Settings,
   The `opening` category is excluded from revenue and income reports. No 2026 reconstruction is needed.
 - **P9.** This is not tax accounting. Reports are operational and cash-basis, with charges shown alongside.
 
+- **P10.** Stale previews: each posting plan records the versions of every document it read. The commit re-validates them in the transaction and refuses with "refresh preview" if any changed (D31).
+- **P11.** Consumable balances (credit lots, board credits, unallocated payments, certificates) are decremented in-transaction, so concurrent use is impossible (D32).
+- **P12.** Deterministic IDs carry a revision number, and corrections post a new revision (D33).
+- **P13.** Invoices and reports always separate **cash received**, **cash refunded**, **credit-memo settlements** (noncash), **noncash credits**, **outstanding charges**, **reimbursements** and **unallocated payments**. A charge becoming invoiced, or a payment being reallocated, never changes cash or double-counts receivables.
+
 ## 1. Configuration states (§07)
 - **S1.** Services, packages, add-ons, modules, pages, sections, galleries and announcements each have a state: `disabled`, `internal` or `public`. Price visibility is a separate setting (⚙ hidden).
 - **S2.** `disabled` hides an item from new use, navigation, pickers and the public site. **Existing records, obligations, bookings and history stay visible and fully usable** (receivables can still be collected). Re-enabling needs no code (T10).
+- **S2b.** Each catalog item has an **internal billing rate** and a separate **public advertised price** (which can be text such as "from $350"), each versioned independently (D30).
 - **S3.** Financially significant settings changes show a plain-language explanation before saving, and are stored in `settingsHistory`.
 
 ## 2. Invoices, payments, statements (§24 to §26)
@@ -93,6 +101,7 @@ The ⚙ symbol marks a **documented default**. Each one is editable in Settings,
 
   Re-running is **idempotent**: deterministic charge IDs mean no duplicates (T5).
 - **B5.** Late fees are disabled and $0.
+- **B6.** The batch commits per account and tracks progress, so it can be resumed. Assignments added or corrected after finalize produce a **supplemental** charge or credit for that account and month (D34).
 
 ## 5. Horse-use compensation (§15)
 - **H1.** ⚙ $10 per eligible completed lesson that uses a horse classified `private` with `lessonUse.creditEligible`. Configurable globally and per horse.
@@ -101,7 +110,7 @@ The ⚙ symbol marks a **documented default**. Each one is editable in Settings,
   - T4: three uses give a $30 credit that is traceable and noncash.
 - **H2.** ⚙ Credits apply **only to board charges**, at the monthly batch, up to the account's board total for that month; board cannot go below $0. The excess carries forward (T5: $750 − $30 = **$720**; T6: floor and carry-forward).
 - **H3.** Credits never offset care or other charges automatically.
-- **H4.** A credit is reversed when its lesson is canceled or corrected. ⚙ If the credit was already applied to a finalized board invoice, the reversal creates a **negative carry-forward**, deducted from future earned credits. The finalized invoice is not changed. *(Needs confirmation: Q-B3.)*
+- **H4.** A credit is reversed when its lesson is canceled or corrected. ⚙ If the credit was already applied to a finalized board invoice, the reversal creates a **negative carry-forward**, deducted from future earned credits. The finalized invoice is not changed. Provisional (D38). A **manual horse-use adjustment** (owner only, with a reason, audited) can write off or re-grant a balance.
 - **H5.** Credit history shows earned, applied, carried, adjusted and reversed amounts. Reports show it as a noncash cost.
 
 ## 6. Farrier, vet and care (§16)
@@ -122,6 +131,7 @@ The ⚙ symbol marks a **documented default**. Each one is editable in Settings,
 - **G5.** Certificates sold on paper before the app can be entered as opening certificates.
 
 ## 8. Shows and events (§18, §21), JAN
+- **E0.** At Christmas, parties and photography can be billed with **custom invoices** from their catalog items, and paid like any invoice (D29).
 - **E1.** Shared costs are allocated manually or by a configurable rule, **reviewed before finalizing**. There is never an automatic unconfirmed division.
 - **E2.** Event performance reports actual cash revenue and expenses, kept apart from estimates.
 - **E3.** Party and photography package drafts are seeded **disabled**, with the §19 and §20 prices, capacities, add-ons and markups:

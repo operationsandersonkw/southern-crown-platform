@@ -1,0 +1,8 @@
+{
+  "firestore": { "rules": "rules/business.rules" },
+  "emulators": {
+    "firestore": { "port": 8080 },
+    "singleProjectMode": false,
+    "ui": { "enabled": false }
+  }
+}

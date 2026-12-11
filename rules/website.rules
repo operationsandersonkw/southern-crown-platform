@@ -1,0 +1,182 @@
+rules_version = '2';
+// Southern Crown: PUBLIC WEBSITE project.
+// Holds only published content. These rules CANNOT see the business project:
+// approval/consent checks happen there (see docs/02 §11). Here we enforce:
+//   who may write (publisher allowlist), exact shape of public documents,
+//   and that public reads are limited to the ACTIVE publication.
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function isPublisher() {
+      return request.auth != null
+        && exists(/databases/$(db)/documents/publishers/$(request.auth.uid));
+    }
+    function current() { return get(/databases/$(db)/documents/site/current).data; }
+    function isActive(pubId) {
+      return exists(/databases/$(db)/documents/site/current)
+        && current().mode == 'published' && current().publicationId == pubId;
+    }
+    function str(v, max) { return v is string && v.size() <= max; }
+    function optStr(m, k, max) { return !(k in m) || str(m[k], max); }
+    function key(v) { return v is string && v.matches('^[A-Za-z0-9_-]{1,60}$'); }
+    function href(v) {
+      return v is string && v.size() <= 300
+        && v.matches('^(https://[^\\s]+|mailto:[^\\s]+|tel:[0-9+() -]+|sms:[0-9+() -]+|/[A-Za-z0-9/_#-]*|#[A-Za-z0-9_-]*)$');
+    }
+    function optHref(m, k) { return !(k in m) || href(m[k]); }
+
+    // ---------- site pointer ----------
+    match /site/current {
+      allow get: if true; // contains only mode + publication id
+      allow list: if false;
+      allow create, update: if isPublisher()
+        && request.resource.data.keys().hasOnly(['mode','publicationId','updatedAt'])
+        && request.resource.data.mode in ['private','coming_soon','published']
+        && (request.resource.data.publicationId == null || key(request.resource.data.publicationId))
+        && request.resource.data.updatedAt == request.time
+        // can only point at a publication that exists
+        && (request.resource.data.publicationId == null
+            || exists(/databases/$(db)/documents/publications/$(request.resource.data.publicationId)));
+      allow delete: if false;
+    }
+
+    // ---------- coming soon (minimal, never page content) ----------
+    match /comingSoon/current {
+      allow get: if exists(/databases/$(db)/documents/site/current)
+        && current().mode in ['coming_soon','published'];
+      allow list: if false;
+      allow create, update: if isPublisher()
+        && request.resource.data.keys().hasOnly(['headline','message','phoneDisplay','phoneHref','emailHref','facebookUrl','logoMediaKey'])
+        && str(request.resource.data.headline, 120)
+        && optStr(request.resource.data, 'message', 600)
+        && optStr(request.resource.data, 'phoneDisplay', 30)
+        && optHref(request.resource.data, 'phoneHref')
+        && optHref(request.resource.data, 'emailHref')
+        && optHref(request.resource.data, 'facebookUrl')
+        && (!('logoMediaKey' in request.resource.data) || key(request.resource.data.logoMediaKey));
+      allow delete: if isPublisher();
+    }
+
+    // ---------- publications (immutable; new publish = new id) ----------
+    match /publications/{pubId} {
+      allow read: if isActive(pubId);
+      allow create: if isPublisher() && key(pubId)
+        && request.resource.data.keys().hasOnly(['createdAt','pageCount','label'])
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.pageCount is int && request.resource.data.pageCount <= 12
+        && optStr(request.resource.data, 'label', 80);
+      allow update: if false;
+      allow delete: if isPublisher() && !isActive(pubId);
+
+      match /pages/{pageId} {
+        allow read: if isActive(pubId);
+        allow create: if isPublisher() && key(pageId) && validPage(request.resource.data);
+        allow update: if false;
+        allow delete: if isPublisher() && !isActive(pubId);
+      }
+      match /sections/{sectionId} {
+        allow read: if isActive(pubId);
+        allow create: if isPublisher() && key(sectionId) && validSection(request.resource.data);
+        allow update: if false;
+        allow delete: if isPublisher() && !isActive(pubId);
+      }
+    }
+
+    function validPage(p) {
+      return p.keys().hasOnly(['title','navLabel','slug','order','showInNav','seoTitle','seoDescription','sectionOrder'])
+        && str(p.title, 120) && str(p.navLabel, 40)
+        && p.slug is string && p.slug.matches('^[a-z0-9-]{1,40}$')
+        && p.order is int && p.order >= 0 && p.order <= 20
+        && p.showInNav is bool
+        && optStr(p, 'seoTitle', 70) && optStr(p, 'seoDescription', 170)
+        && validKeySlots(p.sectionOrder, 's');
+    }
+    // Fixed-slot maps replace open-ended lists so every nested value is validated.
+    function validKeySlots(m, pfx) {
+      return m is map
+        && m.keys().hasOnly([pfx+'0',pfx+'1',pfx+'2',pfx+'3',pfx+'4',pfx+'5',pfx+'6',pfx+'7',pfx+'8',pfx+'9',pfx+'10',pfx+'11'])
+        && (!(pfx+'0' in m) || key(m[pfx+'0'])) && (!(pfx+'1' in m) || key(m[pfx+'1']))
+        && (!(pfx+'2' in m) || key(m[pfx+'2'])) && (!(pfx+'3' in m) || key(m[pfx+'3']))
+        && (!(pfx+'4' in m) || key(m[pfx+'4'])) && (!(pfx+'5' in m) || key(m[pfx+'5']))
+        && (!(pfx+'6' in m) || key(m[pfx+'6'])) && (!(pfx+'7' in m) || key(m[pfx+'7']))
+        && (!(pfx+'8' in m) || key(m[pfx+'8'])) && (!(pfx+'9' in m) || key(m[pfx+'9']))
+        && (!(pfx+'10' in m) || key(m[pfx+'10'])) && (!(pfx+'11' in m) || key(m[pfx+'11']));
+    }
+    function validSection(s) {
+      return s.keys().hasOnly(['type','heading','subheading','body','media','items','cta','variant'])
+        && s.type in ['hero','text','cards','gallery','contact','announcement','cta','prices','testimonials','availability','trainer']
+        && optStr(s, 'heading', 200) && optStr(s, 'subheading', 300) && optStr(s, 'body', 5000)
+        && optStr(s, 'variant', 30)
+        && (!('media' in s) || validKeySlots(s.media, 'm'))
+        && (!('items' in s) || validItems(s.items))
+        && (!('cta' in s) || validCta(s.cta));
+    }
+    function validCta(c) {
+      return c is map && c.keys().hasOnly(['label','href']) && str(c.label, 40) && href(c.href);
+    }
+    function validItem(i) {
+      return i is map
+        && i.keys().hasOnly(['title','body','mediaKey','priceText','cta','attribution'])
+        && optStr(i, 'title', 120) && optStr(i, 'body', 1500)
+        && optStr(i, 'priceText', 60) && optStr(i, 'attribution', 120)
+        && (!('mediaKey' in i) || key(i.mediaKey))
+        && (!('cta' in i) || validCta(i.cta));
+    }
+    function validItems(m) {
+      return m is map
+        && m.keys().hasOnly(['i0','i1','i2','i3','i4','i5','i6','i7'])
+        && (!('i0' in m) || validItem(m.i0)) && (!('i1' in m) || validItem(m.i1))
+        && (!('i2' in m) || validItem(m.i2)) && (!('i3' in m) || validItem(m.i3))
+        && (!('i4' in m) || validItem(m.i4)) && (!('i5' in m) || validItem(m.i5))
+        && (!('i6' in m) || validItem(m.i6)) && (!('i7' in m) || validItem(m.i7));
+    }
+
+    // ---------- media: readable only while referenced by the ACTIVE publication ----------
+    // Published mode: media attached to the active publication.
+    // Coming-soon mode: ONLY the coming-soon logo.
+    function mediaReadable(mediaKey, pubIds) {
+      return exists(/databases/$(db)/documents/site/current)
+        && ((current().mode == 'published' && current().publicationId in pubIds)
+            || (current().mode == 'coming_soon'
+                && exists(/databases/$(db)/documents/comingSoon/current)
+                && get(/databases/$(db)/documents/comingSoon/current).data.get('logoMediaKey', '') == mediaKey));
+    }
+    match /media/{mediaKey} {
+      allow get: if mediaReadable(mediaKey, resource.data.pubIds);
+      allow list: if false;
+      allow create: if isPublisher() && key(mediaKey)
+        && request.resource.data.keys().hasOnly(['alt','caption','credit','width','height','variants','pubIds'])
+        && str(request.resource.data.alt, 200)
+        && optStr(request.resource.data, 'caption', 200) && optStr(request.resource.data, 'credit', 120)
+        && request.resource.data.width is int && request.resource.data.height is int
+        && request.resource.data.variants is map
+        && request.resource.data.variants.keys().hasOnly(['thumb','medium','large'])
+        && request.resource.data.pubIds is list && request.resource.data.pubIds.size() <= 3;
+      // Only the publication list may change (attach to / detach from publications).
+      allow update: if isPublisher()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pubIds'])
+        && request.resource.data.pubIds is list && request.resource.data.pubIds.size() <= 3;
+      allow delete: if isPublisher();
+    }
+    match /mediaBlobs/{blobKey} {
+      allow get: if mediaReadable(resource.data.mediaKey,
+           get(/databases/$(db)/documents/media/$(resource.data.mediaKey)).data.pubIds);
+      allow list: if false;
+      allow create: if isPublisher()
+        && request.resource.data.keys().hasOnly(['mediaKey','variant','contentType','bytes'])
+        && key(request.resource.data.mediaKey)
+        && request.resource.data.variant in ['thumb','medium','large']
+        && request.resource.data.contentType in ['image/webp','image/jpeg']
+        && request.resource.data.bytes is bytes
+        && request.resource.data.bytes.size() <= (request.resource.data.variant == 'thumb' ? 150 * 1024
+             : (request.resource.data.variant == 'medium' ? 400 * 1024 : 800 * 1024));
+      allow update: if false;
+      allow delete: if isPublisher();
+    }
+
+    // ---------- publisher allowlist: console-only ----------
+    match /publishers/{uid} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,355 @@
+rules_version = '2';
+// Southern Crown: BUSINESS project (also deployed to the DEMO project).
+// Private. Nothing is readable without an active, invited user record.
+// Rules are the security boundary; client validation is only for usability.
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    // ---------- identity ----------
+    function signedIn() { return request.auth != null; }
+    function userPath() { return /databases/$(db)/documents/users/$(request.auth.uid); }
+    function me() { return get(userPath()).data; }
+    function isUser() { return signedIn() && exists(userPath()) && me().active == true; }
+    function isOwner() { return isUser() && me().role == 'owner'; }
+    function staffEnabled() {
+      return get(/databases/$(db)/documents/settings/security).data.get('staffEnabled', false) == true;
+    }
+    // Permissions are a LIST of granted names, e.g. ['lessons','horses'].
+    // can(p): owner always; staff only when staff access is switched on AND they hold p.
+    function staffOk() {
+      return isUser() && me().role == 'staff' && staffEnabled() && me().get('permissions', []) is list;
+    }
+    function can(p) { return isOwner() || (staffOk() && p in me().permissions); }
+    function canAny(ps) { return isOwner() || (staffOk() && me().permissions.hasAny(ps)); }
+
+    // ---------- helpers ----------
+    function isCents(v) { return v is int && v > -100000000 && v < 100000000; }
+    function isDay(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    function str(v, max) { return v is string && v.size() <= max; }
+    function unchanged(keys) { return !request.resource.data.diff(resource.data).affectedKeys().hasAny(keys); }
+    function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // Every financial write must be part of a recorded command, written in the SAME
+    // transaction by the same user, together with its audit entry.
+    function inCommand() {
+      let cid = request.resource.data.commandId;
+      return cid is string
+        && existsAfter(/databases/$(db)/documents/commands/$(cid))
+        && getAfter(/databases/$(db)/documents/commands/$(cid)).data.actorUid == request.auth.uid
+        && existsAfter(/databases/$(db)/documents/auditLog/$(cid));
+    }
+    function finWrite() { return can('finance') && inCommand(); }
+
+    // ---------- users & invitations ----------
+    match /invitations/{email} {
+      allow read: if isOwner()
+        || (signedIn() && request.auth.token.email_verified == true
+            && request.auth.token.email.lower() == email);
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['role','permissions','invitedBy','status','createdAt'])
+        && request.resource.data.role in ['owner','staff']
+        && request.resource.data.permissions is list && request.resource.data.permissions.size() <= 20
+        && request.resource.data.status in ['pending','revoked'];
+      allow delete: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || isOwner();
+      // Self-registration only from a pending invitation for the verified email,
+      // copying exactly the invited role and permissions.
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && !exists(userPath())
+        && invitationFor(request.auth.token.email.lower()).status == 'pending'
+        && request.resource.data.keys().hasOnly(['email','displayName','role','permissions','active','createdAt'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == invitationFor(request.auth.token.email.lower()).role
+        && request.resource.data.permissions == invitationFor(request.auth.token.email.lower()).permissions
+        && request.resource.data.active == true
+        && str(request.resource.data.displayName, 80);
+      // Owner manages users; nobody (not even owner) can change a user's email or uid binding.
+      allow update: if isOwner() && unchanged(['email'])
+        && request.resource.data.role in ['owner','staff']
+        && request.resource.data.active is bool;
+      allow delete: if false; // deactivate instead
+    }
+    function invitationFor(email) {
+      return get(/databases/$(db)/documents/invitations/$(email)).data;
+    }
+
+    // ---------- command / audit (append-only) ----------
+    match /commands/{cid} {
+      allow read: if can('finance');
+      allow create: if isUser()
+        && request.resource.data.keys().hasOnly(['type','actorUid','at','reads','summary'])
+        && request.resource.data.actorUid == request.auth.uid
+        && str(request.resource.data.type, 60)
+        && request.resource.data.at == request.time
+        && existsAfter(/databases/$(db)/documents/auditLog/$(cid));
+      allow update, delete: if false;
+    }
+    match /auditLog/{id} {
+      allow read: if isOwner();
+      allow create: if isUser()
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.at == request.time
+        && str(request.resource.data.action, 80);
+      allow update, delete: if false;
+    }
+
+    // ---------- configuration ----------
+    match /settings/{section} {
+      allow read: if isUser() && (!(section in ['invoicing','financial','backups']) || can('finance'));
+      // 'environment' (production/demo marker) is set only via console/seeding, never by the app.
+      allow create, update: if (isOwner() || can('settings'))
+        && (section != 'security' || isOwner())
+        && section != 'environment';
+      allow delete: if false;
+    }
+    match /settingsHistory/{id} {
+      allow read: if isOwner();
+      allow create: if isOwner() || can('settings');
+      allow update, delete: if false;
+    }
+    match /modules/{id} {
+      allow read: if isUser();
+      allow create, update: if (isOwner() || can('settings'))
+        && request.resource.data.state in ['disabled','internal','public'];
+      allow delete: if false;
+    }
+    // Catalog: names, descriptions, states, PUBLIC advertised prices (readable by users).
+    match /catalog/{id} {
+      allow read: if isUser();
+      allow create, update: if (isOwner() || can('settings'))
+        && request.resource.data.state in ['disabled','internal','public'];
+      allow delete: if false;
+    }
+    // Internal billing rates, versioned (finance only; D30).
+    match /catalogRates/{id} {
+      allow read: if can('finance');
+      allow create, update: if isOwner() && request.resource.data.priceVersions is list;
+      allow delete: if false;
+    }
+    match /categories/{id} {
+      allow read: if isUser();
+      allow create, update: if isOwner() || can('settings');
+      allow delete: if false;
+    }
+    match /counters/{name} {
+      allow read: if can('finance');
+      allow create: if isOwner() && request.resource.data.next == 1;
+      allow update: if finWrite() && request.resource.data.next == resource.data.next + 1
+        && onlyChanged(['next','commandId']);
+      allow delete: if false;
+    }
+
+    // ---------- operational (no money) ----------
+    match /accounts/{id} {
+      allow read: if canAny(['lessons','horses','care','finance']);
+      allow create, update: if canAny(['lessons','finance']);
+      allow delete: if false;
+    }
+    match /riders/{id} {
+      allow read: if canAny(['lessons','finance']);
+      allow create, update: if canAny(['lessons','finance']);
+      allow delete: if false;
+    }
+    match /horses/{id} {
+      allow read: if isUser();
+      allow create, update: if can('horses');
+      allow delete: if false;
+    }
+    match /careNotes/{id} {
+      allow read, create, update: if canAny(['horses','care']);
+      allow delete: if false;
+    }
+    match /appointments/{id} {
+      allow read, create, update: if isUser();
+      allow delete: if isOwner();
+    }
+    match /inquiries/{id} {
+      allow read, create, update: if can('inquiries');
+      allow delete: if false;
+    }
+    // Lessons: staff may schedule/record activity; only finance may settle (D35).
+    match /lessons/{id} {
+      allow read: if canAny(['lessons','finance']);
+      allow create: if canAny(['lessons','finance'])
+        && request.resource.data.status in ['scheduled','pending_settlement']
+        && !('settlement' in request.resource.data);
+      allow update: if (can('finance') && inCommand())
+        || (can('lessons')
+            && unchanged(['settlement','settlementRev'])
+            && request.resource.data.status in ['scheduled','canceled','rescheduled','pending_settlement']
+            && resource.data.status != 'completed');
+      allow delete: if false;
+    }
+
+    // ---------- finance (D6, D23, D31-D34) ----------
+    // Append-only ledgers: corrections are new reversal documents, never edits.
+    // Deterministic IDs make a duplicate create an "update", which is denied here.
+    match /creditMemos/{id}    { allow read: if can('finance'); allow create: if finWrite() && isCents(request.resource.data.amountCents); allow update, delete: if false; }
+    match /allocations/{id}    { allow read: if can('finance'); allow create: if finWrite() && isCents(request.resource.data.amountCents); allow update, delete: if false; }
+    match /creditUses/{id}     { allow read: if can('finance'); allow create: if finWrite() && request.resource.data.units is int; allow update, delete: if false; }
+    match /boardCredits/{id}   { allow read: if can('finance'); allow create: if finWrite() && isCents(request.resource.data.amountCents); allow update, delete: if false; }
+    match /expenses/{id}       { allow read: if can('finance'); allow create: if finWrite() && isCents(request.resource.data.amountCents) && isDay(request.resource.data.datePaid); allow update, delete: if false; }
+
+    // Payments: amount immutable; only the unallocated cache may move, within bounds.
+    match /payments/{id} {
+      allow read: if can('finance');
+      allow create: if finWrite()
+        && request.resource.data.type in ['receipt','refund']
+        && isCents(request.resource.data.amountCents) && request.resource.data.amountCents > 0
+        && request.resource.data.unallocatedCents is int
+        && request.resource.data.unallocatedCents >= 0
+        && request.resource.data.unallocatedCents <= request.resource.data.amountCents;
+      allow update: if finWrite() && onlyChanged(['unallocatedCents','commandId','rev'])
+        && request.resource.data.rev == resource.data.rev + 1
+        && request.resource.data.unallocatedCents >= 0
+        && request.resource.data.unallocatedCents <= resource.data.amountCents;
+      allow delete: if false;
+    }
+    // Credit lots: units immutable; remaining moves within [0, units] with a revision check (D32).
+    match /creditLots/{id} {
+      allow read: if can('finance');
+      allow create: if finWrite() && request.resource.data.units is int && request.resource.data.units > 0
+        && request.resource.data.remainingUnits == request.resource.data.units
+        && request.resource.data.rev == 0;
+      allow update: if finWrite() && onlyChanged(['remainingUnits','commandId','rev'])
+        && request.resource.data.rev == resource.data.rev + 1
+        && request.resource.data.remainingUnits >= 0
+        && request.resource.data.remainingUnits <= resource.data.units;
+      allow delete: if false;
+    }
+    match /giftCertificates/{id} {
+      allow read: if can('finance');
+      allow create: if finWrite() && request.resource.data.rev == 0;
+      allow update: if finWrite() && onlyChanged(['remainingCents','remainingUnits','status','commandId','rev'])
+        && request.resource.data.rev == resource.data.rev + 1
+        && request.resource.data.get('remainingCents', 0) >= 0
+        && request.resource.data.get('remainingUnits', 0) >= 0;
+      allow delete: if false;
+    }
+    // Charges: monetary fields immutable; only lifecycle fields may change.
+    match /charges/{id} {
+      allow read: if can('finance');
+      allow create: if finWrite() && isCents(request.resource.data.amountCents)
+        && request.resource.data.status in ['open','void'];
+      allow update: if finWrite()
+        && onlyChanged(['status','invoiceId','voidedByCommand','commandId'])
+        && request.resource.data.status in ['open','invoiced','void']
+        && resource.data.status != 'void';
+      allow delete: if false;
+    }
+    // Invoices: drafts editable; finalized snapshots immutable except settlement caches and voiding.
+    match /invoices/{id} {
+      allow read: if can('finance');
+      allow create: if finWrite() && request.resource.data.status == 'draft';
+      allow update: if finWrite() && (
+          (resource.data.status == 'draft' && request.resource.data.status in ['draft','finalized'])
+          || (resource.data.status == 'finalized'
+              && onlyChanged(['paidCents','creditedCents','status','voidReason','voidedAt','commandId','rev'])
+              && request.resource.data.status in ['finalized','void']
+              && request.resource.data.rev == resource.data.rev + 1)
+        );
+      allow delete: if false;
+    }
+    match /boardAssignments/{id} { allow read: if can('finance'); allow create, update: if finWrite(); allow delete: if false; }
+    match /boardRuns/{month} {
+      allow read: if can('finance');
+      allow create: if finWrite();
+      allow update: if finWrite()
+        && (resource.data.status != 'finalized' || onlyChanged(['supplements','commandId']));
+      allow delete: if false;
+      match /accounts/{accountId} {
+        allow read: if can('finance');
+        allow create, update: if finWrite();
+        allow delete: if false;
+      }
+    }
+    match /careVisits/{id} {
+      allow read: if canAny(['finance','care']);
+      allow create, update: if finWrite() && (resource == null || resource.data.status != 'reconciled');
+      allow delete: if false;
+    }
+    // Caches: rewritten inside every command transaction; recomputable.
+    match /accountSummaries/{id} { allow read: if can('finance'); allow create, update: if finWrite(); allow delete: if false; }
+    match /monthSummaries/{id}   { allow read: if can('finance'); allow create, update: if finWrite(); allow delete: if false; }
+
+    // ---------- media ----------
+    match /privateMedia/{id} {
+      allow read, create, update: if canAny(['finance','horses','care']);
+      allow delete: if isOwner();
+    }
+    match /privateMediaBlobs/{id} {
+      allow read: if canAny(['finance','horses','care']);
+      allow create: if canAny(['finance','horses','care'])
+        && request.resource.data.bytes is bytes && request.resource.data.bytes.size() <= 300 * 1024;
+      allow update: if false;
+      allow delete: if isOwner();
+    }
+
+    // ---------- website drafts (never public) ----------
+    match /siteDraft/{id}          { allow read, create, update: if can('website'); allow delete: if isOwner(); }
+    match /siteAnnouncements/{id}  { allow read, create, update: if can('website'); allow delete: if isOwner(); }
+    match /siteTestimonials/{id} {
+      allow read: if can('website');
+      allow create, update: if can('website')
+        && (request.resource.data.get('approvedByOwner', false) == false
+            || (isOwner() && request.resource.data.permissionGranted == true));
+      allow delete: if isOwner();
+    }
+    match /siteMedia/{id} {
+      allow read: if can('website');
+      allow create, update: if can('website')
+        && request.resource.data.permission in ['unknown','requested','granted']
+        && request.resource.data.parentConsent in ['n/a','unknown','granted']
+        && request.resource.data.containsMinors is bool
+        && request.resource.data.isPlaceholder is bool
+        && (request.resource.data.approvedByOwner == false || mediaApprovable(request.resource.data));
+      allow delete: if isOwner();
+    }
+    function mediaApprovable(m) {
+      return isOwner()
+        && m.permission == 'granted'
+        && m.isPlaceholder == false
+        && (m.containsMinors == false || m.parentConsent == 'granted');
+    }
+    match /siteMediaBlobs/{id} {
+      allow read: if can('website');
+      allow create: if can('website')
+        && request.resource.data.bytes is bytes
+        && request.resource.data.variant in ['thumb','medium','large']
+        && request.resource.data.bytes.size() <= variantCap(request.resource.data.variant);
+      allow update: if false;
+      allow delete: if isOwner();
+    }
+    function variantCap(v) {
+      return v == 'thumb' ? 150 * 1024 : (v == 'medium' ? 400 * 1024 : 800 * 1024);
+    }
+    // Publication requests: owner-authorized (permission 'publish'); each media item
+    // gets its own grant document that can only exist for approved, consented media.
+    // NOTE: the PUBLIC project cannot read these; see docs/02 §11.
+    match /publications/{pubId} {
+      allow read: if can('website');
+      allow create: if can('publish') && settingsAllowPublish()
+        && request.resource.data.approvedBy == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if can('publish')
+        && request.resource.data.status in ['pending','uploading','switched','failed'];
+      allow delete: if false;
+      match /grants/{mediaId} {
+        allow read: if can('website');
+        allow create: if can('publish')
+          && mediaApprovable(get(/databases/$(db)/documents/siteMedia/$(mediaId)).data)
+          && get(/databases/$(db)/documents/siteMedia/$(mediaId)).data.approvedByOwner == true;
+        allow update, delete: if false;
+      }
+    }
+    // Demo project sets settings/environment.kind = 'demo' at seeding; publishing is refused there.
+    function settingsAllowPublish() {
+      let env = /databases/$(db)/documents/settings/environment;
+      return exists(env) && get(env).data.get('kind', '') == 'production';
+    }
+  }
+}
