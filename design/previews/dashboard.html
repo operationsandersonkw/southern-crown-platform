@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Southern Crown — Mobile dashboard preview</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  body { background: var(--sce-cream); }
+  .app { width: 390px; min-height: 844px; margin: 0 auto; position: relative; padding-bottom: 96px; }
+  .demo { background: var(--sce-gold); color: var(--sce-navy); font: 700 10px/1 var(--sce-font-body); letter-spacing: .14em; text-transform: uppercase;
+    display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; }
+  .demo a { color: var(--sce-navy); }
+  .top { background: var(--sce-navy); color: var(--sce-cream); padding: 16px 20px 26px; }
+  .top .bar { display: flex; justify-content: space-between; align-items: center; }
+  .mono { width: 38px; height: 38px; border: 1px solid var(--sce-gold); border-radius: 50%; display: grid; place-items: center;
+    font-family: var(--sce-font-brand); font-size: 14px; letter-spacing: .06em; color: var(--sce-gold); }
+  .icon-btn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--sce-cream); }
+  .date { font: 700 10.5px/1 var(--sce-font-body); letter-spacing: .2em; text-transform: uppercase; color: var(--sce-gold); margin-top: 18px; }
+  .hello { font-family: var(--sce-font-display); font-weight: 500; font-size: 32px; margin-top: 8px; line-height: 1.1; }
+  .summary { font-size: 14px; color: rgba(247,243,234,.78); margin-top: 6px; }
+
+  .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 0 16px; margin-top: -16px; }
+  .qa { background: var(--sce-paper); border: 1px solid var(--sce-line); border-radius: 12px; min-height: 76px; box-shadow: var(--sce-shadow);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; font-size: 11.5px; font-weight: 700; color: var(--sce-navy); text-align: center; }
+  .qa svg { color: var(--sce-green); }
+
+  h2.sec { font: 700 11px/1 var(--sce-font-body); letter-spacing: .18em; text-transform: uppercase; color: var(--sce-ink-muted);
+    padding: 26px 20px 12px; display: flex; justify-content: space-between; }
+  h2.sec a { color: var(--sce-green); text-decoration: none; letter-spacing: .1em; }
+  .list { margin: 0 16px; background: var(--sce-paper); border: 1px solid var(--sce-line); border-radius: 12px; overflow: hidden; }
+  .item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; min-height: 64px; border-bottom: 1px solid var(--sce-line); }
+  .item:last-child { border-bottom: 0; }
+  .badge { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; }
+  .b-red { background: #F4E4E1; color: var(--sce-danger); }
+  .b-gold { background: #F3EBDA; color: var(--sce-gold-text); }
+  .b-green { background: #E3EBE2; color: var(--sce-green); }
+  .b-navy { background: #E2E6EE; color: var(--sce-navy); }
+  .item .t { font-size: 15px; font-weight: 700; color: var(--sce-ink); }
+  .item .s { font-size: 13px; color: var(--sce-ink-muted); margin-top: 3px; }
+  .item .r { margin-left: auto; text-align: right; font-size: 15px; font-weight: 700; color: var(--sce-navy); white-space: nowrap; }
+  .item .chev { color: #A9A08F; margin-left: 4px; }
+
+  .lesson .time { width: 56px; flex: none; font-family: var(--sce-font-display); font-size: 20px; font-weight: 600; color: var(--sce-navy); }
+  .pill { font: 700 10px/1 var(--sce-font-body); letter-spacing: .08em; text-transform: uppercase; padding: 5px 8px; border-radius: 20px; }
+  .p-credit { background: #E3EBE2; color: var(--sce-green); }
+  .p-pay { background: #F3EBDA; color: var(--sce-gold-text); }
+  .btn-done { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--sce-green); color: var(--sce-green); font-size: 12px; font-weight: 700; background: none; }
+
+  .month { margin: 0 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { background: var(--sce-paper); border: 1px solid var(--sce-line); border-radius: 12px; padding: 16px; }
+  .stat .k { font: 700 10px/1 var(--sce-font-body); letter-spacing: .16em; text-transform: uppercase; color: var(--sce-ink-muted); }
+  .stat .v { font-family: var(--sce-font-display); font-size: 30px; font-weight: 600; color: var(--sce-navy); margin-top: 8px; }
+  .stat .n { font-size: 12px; color: var(--sce-ink-muted); margin-top: 2px; }
+  .stat.wide { grid-column: span 2; display: flex; justify-content: space-between; align-items: center; }
+
+  .tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: 78px; background: var(--sce-navy); display: grid; grid-template-columns: repeat(6, 1fr); align-items: center; }
+  .tab { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; color: rgba(247,243,234,.6); }
+  .tab.on { color: var(--sce-cream); }
+  .tab.on svg { color: var(--sce-gold); }
+  .fab { width: 58px; height: 58px; border-radius: 50%; background: var(--sce-gold); color: var(--sce-navy); display: grid; place-items: center; margin: -34px auto 0; box-shadow: 0 6px 18px rgba(15,35,71,.35); border: 4px solid var(--sce-cream); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="demo"><span>Demo · fictional data</span><a href="#">Exit demo</a></div>
+
+  <div class="top">
+    <div class="bar">
+      <div class="mono">SC</div>
+      <div style="display:flex">
+        <div class="icon-btn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div>
+        <div class="icon-btn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></div>
+      </div>
+    </div>
+    <div class="date">Saturday · December 12</div>
+    <div class="hello">Good morning, Esther</div>
+    <div class="summary">4 lessons today · 5 things need attention</div>
+  </div>
+
+  <div class="quick">
+    <div class="qa"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12l4 4L19 6"/></svg>Lesson</div>
+    <div class="qa"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>Payment</div>
+    <div class="qa"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>Invoice</div>
+    <div class="qa"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h10M4 17h7"/><path d="M18 14v6M15 17h6"/></svg>Expense</div>
+  </div>
+
+  <h2 class="sec">Needs attention <a href="#">All</a></h2>
+  <div class="list">
+    <div class="item"><div class="badge b-red"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg></div>
+      <div><div class="t">2 invoices overdue</div><div class="s">Hartwell, Delacroix</div></div><div class="r">$1,170.00</div><span class="chev">›</span></div>
+    <div class="item"><div class="badge b-gold"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></div>
+      <div><div class="t">December board is ready to review</div><div class="s">6 horses · due December 31</div></div><span class="chev" style="margin-left:auto">›</span></div>
+    <div class="item"><div class="badge b-navy"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h12v6a6 6 0 0 1-12 0z"/><path d="M12 16v4M8 20h8"/></svg></div>
+      <div><div class="t">Farrier visit Tuesday</div><div class="s">3 horses · 2 billed to owners</div></div><span class="chev" style="margin-left:auto">›</span></div>
+    <div class="item"><div class="badge b-green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16v10H8l-4 4z"/></svg></div>
+      <div><div class="t">New inquiry</div><div class="s">Boarding · follow up today</div></div><span class="chev" style="margin-left:auto">›</span></div>
+    <div class="item"><div class="badge b-gold"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 12h18"/></svg></div>
+      <div><div class="t">Low lesson credits</div><div class="s">Avery Lin · 1 lesson left</div></div><span class="chev" style="margin-left:auto">›</span></div>
+  </div>
+
+  <h2 class="sec">Today's lessons <a href="#">Week</a></h2>
+  <div class="list">
+    <div class="item lesson"><div class="time">9:00</div><div><div class="t">Maya Hartwell</div><div class="s">Private · Biscuit</div></div><div class="r"><span class="pill p-credit">5 credits</span></div></div>
+    <div class="item lesson"><div class="time">10:30</div><div><div class="t">Lin family</div><div class="s">Parent &amp; child · Clover, Sterling</div></div><div class="r"><span class="pill p-credit">1 credit</span></div></div>
+    <div class="item lesson"><div class="time">2:00</div><div><div class="t">Nora Delacroix</div><div class="s">Private · own horse</div></div><div class="r"><span class="pill p-pay">$75 due</span></div></div>
+    <div class="item lesson"><div class="time">4:00</div><div><div class="t">Group lesson</div><div class="s">3 riders · Biscuit, Clover, Pepper</div></div><button class="btn-done" style="margin-left:auto">Complete</button></div>
+  </div>
+
+  <h2 class="sec">December so far <a href="#">Reports</a></h2>
+  <div class="month">
+    <div class="stat"><div class="k">Cash in</div><div class="v">$6,420</div><div class="n">Payments received</div></div>
+    <div class="stat"><div class="k">Cash out</div><div class="v">$2,185</div><div class="n">Expenses paid</div></div>
+    <div class="stat wide"><div><div class="k">Owed to you</div><div class="v">$3,060</div></div><div class="n" style="text-align:right">Unpaid invoices<br>and charges</div></div>
+  </div>
+
+  <div class="tabbar">
+    <div class="tab on"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11l8-7 8 7v9H4z"/></svg>Today</div>
+    <div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .7 3.2 2.5 3.8 5.5"/></svg>Clients</div>
+    <div class="tab"><div class="fab"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg></div></div>
+    <div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 20V9l4-5 3 3h4l3 4v9"/><path d="M9 20v-5h6v5"/></svg>Horses</div>
+    <div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/></svg>Money</div>
+    <div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>More</div>
+  </div>
+</div>
+</body>
+</html>

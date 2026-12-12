@@ -1,0 +1,35 @@
+/* Shared styles for the design previews (static mockups for creative review only). */
+@import url('../../packages/ui/src/tokens.css');
+
+@font-face { font-family: 'Cinzel'; font-weight: 400; src: url('../../node_modules/@fontsource/cinzel/files/cinzel-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Cinzel'; font-weight: 500; src: url('../../node_modules/@fontsource/cinzel/files/cinzel-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Cinzel'; font-weight: 600; src: url('../../node_modules/@fontsource/cinzel/files/cinzel-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Cormorant Garamond'; font-weight: 400; src: url('../../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Cormorant Garamond'; font-weight: 500; src: url('../../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Cormorant Garamond'; font-weight: 600; src: url('../../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Cormorant Garamond'; font-weight: 500; font-style: italic; src: url('../../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-500-italic.woff2') format('woff2'); }
+@font-face { font-family: 'Lato'; font-weight: 400; src: url('../../node_modules/@fontsource/lato/files/lato-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Lato'; font-weight: 700; src: url('../../node_modules/@fontsource/lato/files/lato-latin-700-normal.woff2') format('woff2'); }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--sce-font-body); color: var(--sce-ink); background: var(--sce-cream); -webkit-font-smoothing: antialiased; }
+
+/* Temporary wordmark (replaceable in Settings with the final logo or Esther's original crest) */
+.wordmark { display: inline-flex; flex-direction: column; align-items: center; line-height: 1; color: inherit; text-decoration: none; }
+.wordmark .wm-main { font-family: var(--sce-font-brand); font-weight: 500; letter-spacing: .14em; font-size: 22px; }
+.wordmark .wm-sub { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-family: var(--sce-font-brand); font-size: 10px; letter-spacing: .5em; padding-left: .5em; }
+.wordmark .wm-sub::before, .wordmark .wm-sub::after { content: ''; width: 22px; height: 1px; background: var(--sce-gold); }
+
+/* Image placeholder: clearly marked, never published */
+.ph { position: relative; background:
+    repeating-linear-gradient(135deg, rgba(247,243,234,.035) 0 2px, transparent 2px 14px),
+    linear-gradient(160deg, #1A3358 0%, var(--sce-navy) 45%, #22382A 100%);
+  display: flex; align-items: flex-end; justify-content: flex-start; overflow: hidden; }
+.ph-label { margin: 16px; font: 700 10px/1 var(--sce-font-body); letter-spacing: .16em; text-transform: uppercase;
+  color: rgba(247,243,234,.75); border: 1px dashed rgba(247,243,234,.45); padding: 7px 10px; border-radius: 3px; }
+
+.preview-bar { background: var(--sce-gold); color: var(--sce-navy); text-align: center; font: 700 11px/1 var(--sce-font-body);
+  letter-spacing: .16em; text-transform: uppercase; padding: 9px; }
+.pending { outline: 1px dashed var(--sce-gold-text); outline-offset: 3px; }
+.pending-tag { display: inline-block; font: 700 9px/1 var(--sce-font-body); letter-spacing: .14em; text-transform: uppercase;
+  color: var(--sce-gold-text); border: 1px solid currentColor; border-radius: 2px; padding: 3px 5px; vertical-align: middle; }

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Southern Crown — Invoice preview</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  body { background: #E9E4D9; padding: 32px 0; }
+  .page { width: 816px; min-height: 1056px; margin: 0 auto; background: var(--sce-paper); padding: 64px 68px 56px; position: relative; box-shadow: 0 8px 30px rgba(15,35,71,.12); }
+  .page::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--sce-navy); }
+  .sample { position: absolute; top: 20px; right: 24px; font: 700 9px/1 var(--sce-font-body); letter-spacing: .16em; text-transform: uppercase; color: var(--sce-gold-text); border: 1px solid currentColor; padding: 4px 6px; border-radius: 2px; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; }
+  .head .wordmark { color: var(--sce-navy); align-items: flex-start; }
+  .head .wordmark .wm-main { font-size: 24px; }
+  .head .wordmark .wm-sub { padding-left: 0; }
+  .from { margin-top: 18px; font-size: 12.5px; line-height: 1.7; color: var(--sce-ink-muted); }
+  .title { text-align: right; }
+  .title h1 { font-family: var(--sce-font-brand); font-weight: 500; font-size: 30px; letter-spacing: .22em; color: var(--sce-navy); }
+  .meta { margin-top: 16px; display: grid; grid-template-columns: auto auto; gap: 6px 18px; justify-content: end; font-size: 12.5px; }
+  .meta .k { color: var(--sce-ink-muted); text-align: right; }
+  .meta .v { font-weight: 700; color: var(--sce-ink); }
+  .status { display: inline-block; margin-top: 14px; font: 700 10px/1 var(--sce-font-body); letter-spacing: .14em; text-transform: uppercase; color: var(--sce-gold-text); background: #F6EFDF; padding: 6px 9px; border-radius: 2px; }
+
+  .rule { height: 1px; background: var(--sce-line); margin: 34px 0 26px; }
+  .parties { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  .label { font: 700 9.5px/1 var(--sce-font-body); letter-spacing: .2em; text-transform: uppercase; color: var(--sce-gold-text); margin-bottom: 10px; }
+  .parties p { font-size: 13.5px; line-height: 1.65; }
+  .parties strong { font-family: var(--sce-font-display); font-size: 20px; font-weight: 600; color: var(--sce-navy); }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 34px; font-size: 13px; }
+  thead th { font: 700 9.5px/1 var(--sce-font-body); letter-spacing: .18em; text-transform: uppercase; color: var(--sce-ink-muted); text-align: left; padding: 0 0 12px; border-bottom: 1px solid var(--sce-navy); }
+  th.num, td.num { text-align: right; }
+  tbody td { padding: 14px 0; border-bottom: 1px solid var(--sce-line); vertical-align: top; }
+  td .d { font-weight: 700; color: var(--sce-ink); }
+  td .s { color: var(--sce-ink-muted); font-size: 12px; margin-top: 3px; }
+  tr.credit td { color: var(--sce-green); }
+  tr.credit td .d { color: var(--sce-green); }
+
+  .bottom { display: grid; grid-template-columns: 1fr 300px; gap: 40px; margin-top: 26px; align-items: start; }
+  .totals { font-size: 13px; }
+  .totals .row { display: flex; justify-content: space-between; padding: 7px 0; }
+  .totals .muted { color: var(--sce-ink-muted); }
+  .totals .cash { color: var(--sce-ink); }
+  .totals .due { margin-top: 10px; padding: 16px 18px; background: var(--sce-navy); color: var(--sce-cream); display: flex; justify-content: space-between; align-items: baseline; }
+  .totals .due .k { font: 700 10px/1 var(--sce-font-body); letter-spacing: .2em; text-transform: uppercase; color: var(--sce-gold); }
+  .totals .due .v { font-family: var(--sce-font-display); font-size: 30px; font-weight: 600; }
+  .credits { border: 1px solid var(--sce-line); padding: 16px 18px; font-size: 12.5px; line-height: 1.6; }
+  .credits .big { font-family: var(--sce-font-display); font-size: 26px; font-weight: 600; color: var(--sce-green); }
+  .pay { margin-top: 18px; font-size: 12.5px; line-height: 1.7; color: var(--sce-ink-muted); }
+  .pending-tag { margin-left: 6px; }
+
+  .foot { position: absolute; left: 68px; right: 68px; bottom: 44px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--sce-line); padding-top: 18px; font-size: 11px; color: var(--sce-ink-muted); }
+  .foot .thanks { font-family: var(--sce-font-display); font-style: italic; font-size: 17px; color: var(--sce-navy); }
+</style>
+</head>
+<body>
+<div class="page">
+  <span class="sample">Sample · fictional client</span>
+  <div class="head">
+    <div>
+      <div class="wordmark"><span class="wm-main">SOUTHERN CROWN</span><span class="wm-sub">EQUESTRIAN</span></div>
+      <div class="from">Senoia, Georgia<br>(706) 765-8860 · scequestriancenter@gmail.com</div>
+    </div>
+    <div class="title">
+      <h1>INVOICE</h1>
+      <div class="meta">
+        <span class="k">Invoice no.</span><span class="v">SCE-2027-0004</span>
+        <span class="k">Issued</span><span class="v">January 1, 2027</span>
+        <span class="k">Due</span><span class="v">January 31, 2027</span>
+        <span class="k">Service period</span><span class="v">January 2027</span>
+      </div>
+      <div class="status">Partially paid</div>
+    </div>
+  </div>
+
+  <div class="rule"></div>
+  <div class="parties">
+    <div><div class="label">Bill to</div><p><strong>The Whitfield Family</strong><br>Claire Whitfield<br>claire.whitfield@example.com</p></div>
+    <div><div class="label">Horses &amp; riders</div><p>Juniper (owned · full board)<br>Riders: Claire, Emma</p></div>
+  </div>
+
+  <table>
+    <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+    <tbody>
+      <tr><td><div class="d">Full board · Juniper</div><div class="s">January 1–31, 2027</div></td><td class="num">1</td><td class="num">$750.00</td><td class="num">$750.00</td></tr>
+      <tr class="credit"><td><div class="d">Horse-use credit · Juniper</div><div class="s">3 lesson uses in December at $10 · applied to board</div></td><td class="num">3</td><td class="num">−$10.00</td><td class="num">−$30.00</td></tr>
+      <tr><td><div class="d">Private lesson · Emma</div><div class="s">December 19 · no lesson credits available</div></td><td class="num">1</td><td class="num">$75.00</td><td class="num">$75.00</td></tr>
+    </tbody>
+  </table>
+
+  <div class="bottom">
+    <div>
+      <div class="credits">
+        <div class="label">Lesson credits (not money)</div>
+        <div class="big">6 remaining</div>
+        Shared family package · purchased December 2026.<br>Credits are used when lessons are completed.
+      </div>
+      <div class="pay">
+        <div class="label" style="margin-top:6px">How to pay</div>
+        Cash or check payable to Southern Crown Equestrian<br>
+        Venmo <span class="pending-tag">handle to be confirmed</span>
+      </div>
+    </div>
+    <div class="totals">
+      <div class="row muted"><span>Charges</span><span>$825.00</span></div>
+      <div class="row" style="color:var(--sce-green)"><span>Horse-use credit</span><span>−$30.00</span></div>
+      <div class="row"><span><strong>Invoice total</strong></span><span><strong>$795.00</strong></span></div>
+      <div class="row cash"><span>Paid · Venmo · Jan 5</span><span>−$300.00</span></div>
+      <div class="due"><span class="k">Balance due</span><span class="v">$495.00</span></div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span class="thanks">Thank you for being part of Southern Crown.</span>
+    <span>Questions? Call or text (706) 765-8860</span>
+  </div>
+</div>
+</body>
+</html>
