@@ -6,6 +6,7 @@ import {
   recordPayment, applyAccountCredit, reverseAllocation, refundPayment, suggestAllocation,
   runBoardForAccount, correctBoardCharge, setBoardRunStatus,
   recordCharges, recordExpense, reverseExpense, adjustHorseUseCredit, recordOpeningBalance,
+  saveCareVisit, billCareVisit, recordCareActuals, payCareProvider, reconcileCareVisit, type CareVisit,
   accountPosition, cashSummary, chargesByCategory,
   type Charge, type Invoice, type Payment, type CreditMemo, type CreditLot, type BoardCredit, type Allocation,
 } from '../src';
@@ -441,6 +442,109 @@ describe('care, expenses, prices, openings', () => {
     expect(position('acc2')).toMatchObject({ balanceDueCents: -5000, horseUseCents: 2000 });
     await expect(recordOpeningBalance(ctx(), { accountId: 'acc1', day: '2027-01-01', owedCents: 100 })).rejects.toThrow(/already recorded/);
     checkInvariants();
+  });
+});
+
+describe('care visits (C1–C6)', () => {
+  const visit = (lines: Parameters<typeof saveCareVisit>[1]['lines']) =>
+    run(saveCareVisit, { visitId: 'v1', date: '2027-01-20', providerName: 'Smith Farrier', categoryId: 'care_farrier', lines });
+  beforeEach(() => {
+    store.seed('catalog/care_farrier', { name: 'Farrier', incomeCategoryId: 'careReimbursements' });
+    store.seed('horses/h3', { name: 'Clover', classifications: ['private'], ownerAccountId: 'acc1' });
+  });
+  const invoicesOf = (acc: string) => store.all<Invoice & { id: string }>('invoices').filter((i) => i.accountId === acc);
+
+  it('plans without charging, bills owners on separate care invoices, never touches farm lines', async () => {
+    await visit([
+      { key: 'l0', horseId: 'h1', service: 'Front shoes', billTo: 'owner', accountId: 'acc2', estimateCents: 15000 },
+      { key: 'l1', horseId: 'h3', service: 'Trim', billTo: 'owner', accountId: 'acc1', estimateCents: 5000 },
+      { key: 'l2', horseId: 'h2', service: 'Trim', billTo: 'farm', estimateCents: 5000 },
+    ]);
+    expect(store.all('charges').length).toBe(0);
+    expect(position('acc2').receivableCents).toBe(0);
+    await run(billCareVisit, { visitId: 'v1' });
+    expect(position('acc2').receivableCents).toBe(15000);
+    expect(position('acc1').receivableCents).toBe(5000);
+    expect(invoicesOf('acc2')).toMatchObject([{ kind: 'care', status: 'draft', totalCents: 15000 }]);
+    expect(invoicesOf('acc1')).toMatchObject([{ kind: 'care', status: 'draft', totalCents: 5000 }]);
+    expect((await doc<Charge>('charges/care_v1_l0_r0')).category).toBe('careReimbursements');
+    expect(store.all<Charge>('charges').some((c) => c.horseId === 'h2')).toBe(false);
+    await expect(billCareVisit(ctx(), { visitId: 'v1' })).rejects.toThrow(/already billed/);
+    checkInvariants();
+  });
+
+  it('T7 end to end: advance payment on the estimate, actual differs, provider paid once, reconciled', async () => {
+    await visit([{ key: 'l0', horseId: 'h1', service: 'Shoes and trim', billTo: 'owner', accountId: 'acc2', estimateCents: 20000 }]);
+    await run(billCareVisit, { visitId: 'v1' });
+    const invId = invoicesOf('acc2')[0]!.id;
+    await run(finalizeInvoice, { invoiceId: invId, snapshot: { businessName: 'Southern Crown Equestrian' } });
+    await run(recordPayment, { accountId: 'acc2', day: TODAY, amountCents: 20000, method: 'venmo', allocations: [{ invoiceId: invId, amountCents: 20000 }] });
+    let cash = cashSummary({ payments: store.all('payments'), expenses: store.all('expenses') }, '2027-01-01', '2027-12-31');
+    expect(cash).toMatchObject({ receivedCents: 20000, expensesCents: 0 });   // no expense until the provider is paid
+
+    // Actual came in $20 higher: finalized invoice untouched, extra charge posted.
+    await run(recordCareActuals, { visitId: 'v1', actuals: { l0: 22000 } });
+    expect((await doc<Invoice>(`invoices/${invId}`)).totalCents).toBe(20000);
+    expect(position('acc2').receivableCents).toBe(2000);
+    expect((await doc<CareVisit>('careVisits/v1')).status).toBe('completed');
+
+    await expect(reconcileCareVisit(ctx(), { visitId: 'v1' })).rejects.toThrow(/payment to the provider/);
+    await run(payCareProvider, { visitId: 'v1', datePaid: '2027-02-03', amountCents: 22000, method: 'check' });
+    cash = cashSummary({ payments: store.all('payments'), expenses: store.all('expenses') }, '2027-01-01', '2027-12-31');
+    expect(cash).toMatchObject({ receivedCents: 20000, expensesCents: 22000 });
+    const exp = store.all<{ expenseCategoryId: string; links: { careVisitId: string }; reimbursable: boolean }>('expenses')[0]!;
+    expect(exp).toMatchObject({ expenseCategoryId: 'farrier', links: { careVisitId: 'v1' }, reimbursable: true });
+
+    await run(reconcileCareVisit, { visitId: 'v1' });
+    expect((await doc<CareVisit>('careVisits/v1')).reconciliation).toMatchObject({ billedCents: 22000, paidToProviderCents: 22000, differenceCents: 0 });
+    await expect(recordCareActuals(ctx(), { visitId: 'v1', actuals: { l0: 1 } })).rejects.toThrow(/reconciled/);
+    checkInvariants();
+  });
+
+  it('actual lower than a finalized estimate issues a credit memo; on a draft it revises the line', async () => {
+    await visit([
+      { key: 'l0', horseId: 'h1', service: 'Vaccines', billTo: 'owner', accountId: 'acc2', estimateCents: 20000 },
+      { key: 'l1', horseId: 'h3', service: 'Vaccines', billTo: 'owner', accountId: 'acc1', estimateCents: 20000 },
+    ]);
+    await run(billCareVisit, { visitId: 'v1' });
+    const fin = invoicesOf('acc2')[0]!.id;
+    await run(finalizeInvoice, { invoiceId: fin, snapshot: { businessName: 'SCE' } });
+    await run(recordCareActuals, { visitId: 'v1', actuals: { l0: 18000, l1: 17500 } });
+    expect(position('acc2').receivableCents).toBe(18000);
+    expect(store.all<CreditMemo>('creditMemos')).toMatchObject([{ accountId: 'acc2', amountCents: 2000 }]);
+    const draft = invoicesOf('acc1')[0]!;
+    expect(draft.totalCents).toBe(17500);
+    expect(draft.chargeIds).toContain('care_v1_l1_r1');
+    const v = await doc<CareVisit>('careVisits/v1');
+    expect(v.lines.map((l) => l.chargeId)).toEqual(['care_v1_l0_r0', 'care_v1_l1_r1']);
+    // A second correction works from the current amount.
+    await run(recordCareActuals, { visitId: 'v1', actuals: { l1: 18500 } });
+    expect(position('acc1').receivableCents).toBe(18500);
+    checkInvariants();
+  });
+
+  it('shared cost is one line per payer; reconciliation flags differences and requires confirmation', async () => {
+    await visit([
+      { key: 'l0', horseId: 'h1', service: 'Dental (owner half)', billTo: 'owner', accountId: 'acc2', estimateCents: 6000 },
+      { key: 'l1', horseId: 'h1', service: 'Dental (farm half)', billTo: 'farm', estimateCents: 6000 },
+    ]);
+    await run(recordCareActuals, { visitId: 'v1', actuals: { l0: 6000, l1: 6000 } });
+    await run(billCareVisit, { visitId: 'v1' });
+    expect((await doc<Charge>('charges/care_v1_l0_r0')).description).not.toMatch(/estimate/);
+    await run(payCareProvider, { visitId: 'v1', datePaid: TODAY, amountCents: 12500, method: 'cash' });
+    await expect(reconcileCareVisit(ctx(), { visitId: 'v1' })).rejects.toThrow(/differ by 5.00/);
+    await run(reconcileCareVisit, { visitId: 'v1', acceptDifference: true });
+    expect((await doc<CareVisit>('careVisits/v1')).reconciliation).toMatchObject({ billedCents: 6000, farmCents: 6000, paidToProviderCents: 12500, differenceCents: 500 });
+  });
+
+  it('validates input and protects billed lines', async () => {
+    await expect(visit([{ key: 'l0', horseId: 'h1', service: 'Trim', billTo: 'owner', estimateCents: 5000 }])).rejects.toThrow(/Who pays/);
+    await expect(visit([{ key: 'l0', horseId: 'nope', service: 'Trim', billTo: 'farm', estimateCents: 5000 }])).rejects.toThrow();
+    await expect(visit([{ key: 'l0', horseId: 'h1', service: 'Trim', billTo: 'farm', estimateCents: 50.5 }])).rejects.toThrow();
+    await visit([{ key: 'l0', horseId: 'h1', service: 'Trim', billTo: 'owner', accountId: 'acc2', estimateCents: 5000 }]);
+    await run(billCareVisit, { visitId: 'v1' });
+    await expect(visit([{ key: 'l0', horseId: 'h1', service: 'Trim', billTo: 'farm', estimateCents: 5000 }])).rejects.toThrow(/already billed/);
+    await expect(run(saveCareVisit, { visitId: 'v1', date: '2027-01-21', providerName: 'Smith Farrier', categoryId: 'care_farrier', lines: [{ key: 'l0', horseId: 'h1', service: 'Trim', billTo: 'owner', accountId: 'acc2', estimateCents: 5000 }] })).rejects.toThrow(/date cannot change/);
   });
 });
 

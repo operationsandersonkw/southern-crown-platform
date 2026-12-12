@@ -22,3 +22,8 @@
 - **Query re-verification.** Client transactions cannot re-run a query, so the commit re-checks every document the preview read, but cannot notice a document that newly matches a query afterward (for example a horse-use credit earned between preview and commit). Commands are written so that this only makes results more conservative (a new earning is applied next month instead of this month). A reversal landing in that window can leave a small negative horse-use carry-forward, which is the H4 behaviour anyway.
 - **Board corrections and horse-use.** Correcting a board amount does not re-calculate the horse-use credit already applied to that month. The correction preview names the applied credit and, if board would fall below it, offers a suggested manual horse-use adjustment (a separate, audited command). Accepted for Christmas (D45).
 - **Opening balances** are entered once per account. Later changes use adjustments, so the start-date picture is never rewritten.
+
+## Care visits (Dec 12)
+- **Collected from owners** is shown per care invoice (paid / partly paid) rather than per visit line, because a payment settles an invoice, not an individual line.
+- **After reconciling**, a visit can no longer be edited. A later mistake is fixed with a charge removal, credit memo or expense reversal, all of which keep their own audit trail.
+- **Holding / handling fees** stay at $0 and disabled (C6); there is no fee line in the visit form yet.

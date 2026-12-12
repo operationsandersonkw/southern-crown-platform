@@ -10,7 +10,7 @@ import {
   completeLesson, reverseLessonSettlement, recordPackagePurchase, createDraftInvoice, finalizeInvoice, voidInvoice,
   discardDraftInvoice, recordPayment, applyAccountCredit, refundPayment, reverseAllocation, runBoardForAccount,
   correctBoardCharge, setBoardRunStatus, recordCharges, recordExpense, recordOpeningBalance, adjustHorseUseCredit,
-  addTradeCredit, StalePreviewError,
+  addTradeCredit, StalePreviewError, saveCareVisit, billCareVisit, recordCareActuals, payCareProvider, reconcileCareVisit,
 } from '../../packages/domain/src/index.ts';
 import { FirestoreReader, commitPlan } from '../../packages/data/src/firestore.ts';
 
@@ -106,6 +106,27 @@ describe('engine writes are accepted by the security rules (owner)', () => {
     await assertSucceeds(exec(OWNER, addTradeCredit, { accountId: 'acc1', units: 2, day: TODAY, description: 'Chores', cover: { mode: 'future' } }));
     const s = await read('accountSummaries/acc2');
     expect(s.boardCreditCents).toBe(0);
+  });
+
+  it('care visit: plan, bill on estimate, finalize, actuals, pay provider, reconcile', async () => {
+    await t.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'catalog/care_farrier'), { name: 'Farrier', incomeCategoryId: 'careReimbursements' }); });
+    await assertSucceeds(exec(OWNER, saveCareVisit, { visitId: 'v1', date: '2027-01-20', providerName: 'Smith Farrier', categoryId: 'care_farrier', lines: [
+      { key: 'l0', horseId: 'h1', service: 'Shoes', billTo: 'owner', accountId: 'acc2', estimateCents: 20000 },
+      { key: 'l1', horseId: 'h2', service: 'Trim', billTo: 'farm', estimateCents: 5000 },
+      { key: 'l2', horseId: 'h2', service: 'Trim (rider share)', billTo: 'owner', accountId: 'acc1', estimateCents: 2500 },
+    ] }));
+    const billed = await exec(OWNER, billCareVisit, { visitId: 'v1' });                       // charges born on two drafts
+    const invs = billed.writes.filter((w) => w.op === 'create' && w.path.startsWith('invoices/')).map((w) => w.path.split('/')[1]);
+    expect(invs.length).toBe(2);
+    const acc2Inv = invs.find((_, i) => billed.writes.filter((w) => w.op === 'create' && w.path.startsWith('invoices/'))[i].data.accountId === 'acc2');
+    await assertSucceeds(exec(OWNER, finalizeInvoice, { invoiceId: acc2Inv, snapshot: {} }));
+    await assertSucceeds(exec(OWNER, recordCareActuals, { visitId: 'v1', actuals: { l0: 18000, l1: 5000, l2: 3000 } })); // memo + draft revision
+    await assertSucceeds(exec(OWNER, payCareProvider, { visitId: 'v1', datePaid: TODAY, amountCents: 26000, method: 'check' }));
+    await assertSucceeds(exec(OWNER, reconcileCareVisit, { visitId: 'v1' }));
+    expect((await read('careVisits/v1')).status).toBe('reconciled');
+    await expect(exec(OWNER, saveCareVisit, { visitId: 'v1', date: '2027-01-20', providerName: 'x', categoryId: 'care_farrier', lines: [{ key: 'l9', horseId: 'h2', service: 'x', billTo: 'farm', estimateCents: 1 }] })).rejects.toThrow(/reconciled/);
+    await assertFails(setDoc(doc(dbAs(OWNER), 'careVisits/v1'), { status: 'planned' }, { merge: true }));   // the rules close it too
+    await assertFails(exec(STAFF, payCareProvider, { visitId: 'v1', datePaid: TODAY, amountCents: 100, method: 'cash' }));
   });
 
   it('a stale preview is refused inside the real transaction', async () => {

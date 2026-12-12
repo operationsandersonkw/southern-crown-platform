@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { completeLesson, formatCents, invoiceStatus, todayInBusinessTz, type Invoice } from '@sce/domain';
+import { completeLesson, formatCents, invoiceStatus, todayInBusinessTz, type CareVisit, type Invoice } from '@sce/domain';
 import { useProfile } from '../lib/auth';
 import { useCol, useDocData } from '../lib/data';
 import { useCommand } from '../lib/commands';
@@ -27,6 +27,9 @@ export function Today() {
   const pending = useCol<LessonDoc>('lessons', [where('status', '==', 'scheduled'), where('date', '<', today)], `past-${today}`);
   const invoices = useCol<Invoice>('invoices', [where('status', '==', 'finalized')], 'fin');
   const boardRun = useDocData<{ status: string }>(`boardRuns/${month}`);
+  const care = useCol<CareVisit>(on('care') ? 'careVisits' : null, [where('status', 'in', ['planned', 'completed'])], 'open');
+  const careToday = care.data.filter((v) => v.date === today);
+  const careDue = care.data.filter((v) => v.date < today);
 
   const overdue = invoices.data.filter((i) => invoiceStatus(i, today) === 'overdue');
   const owing = summaries.data.filter((s) => balanceDue(s) > 0).sort((a, b) => balanceDue(b) - balanceDue(a));
@@ -55,14 +58,21 @@ export function Today() {
         </Card>
       )}
 
-      {(pending.data.length > 0 || overdue.length > 0 || (on('boarding') && boardRun.data?.status !== 'finalized' && !boardRun.loading) || lowCredits.length > 0) && (
+      {(pending.data.length > 0 || overdue.length > 0 || careDue.length > 0 || (on('boarding') && boardRun.data?.status !== 'finalized' && !boardRun.loading) || lowCredits.length > 0) && (
         <Card title="Needs attention" className="attention">
           <ul className="list">
             {pending.data.length > 0 && <li><div className="grow"><div className="title">{pending.data.length} past lesson{pending.data.length > 1 ? 's' : ''} not yet completed or canceled</div></div><Link className="btn btn-quiet btn-sm" to="/lessons?view=past">Review</Link></li>}
             {overdue.length > 0 && <li><div className="grow"><div className="title">{overdue.length} overdue invoice{overdue.length > 1 ? 's' : ''}</div><div className="sub">{formatCents(overdue.reduce((t, i) => t + i.totalCents - i.paidCents - i.creditedCents, 0))} outstanding</div></div><Link className="btn btn-quiet btn-sm" to="/money">Open</Link></li>}
             {on('boarding') && !boardRun.loading && boardRun.data?.status !== 'finalized' && <li><div className="grow"><div className="title">Board for {prettyDate(`${month}-01`, { month: 'long' })} {boardRun.data ? 'is in progress' : 'has not been run'}</div><div className="sub">Due on the last day of the month</div></div><Link className="btn btn-quiet btn-sm" to="/boarding/batch">Run</Link></li>}
+            {careDue.map((v) => <li key={v.id}><div className="grow"><div className="title">Care visit with {v.providerName} ({prettyDate(v.date)})</div><div className="sub">{v.status === 'planned' ? 'Enter actual amounts' : 'Bill, pay the provider or reconcile'}</div></div><Link className="btn btn-quiet btn-sm" to={`/care/${v.id}`}>Open</Link></li>)}
             {lowCredits.map((s) => <li key={s.id}><div className="grow"><div className="title">{accounts.byId[s.id]?.name}: 1 lesson credit left</div></div><Link className="btn btn-quiet btn-sm" to={`/clients/${s.id}`}>Open</Link></li>)}
           </ul>
+        </Card>
+      )}
+
+      {careToday.length > 0 && (
+        <Card title="Horse care today">
+          <ul className="list">{careToday.map((v) => <li key={v.id}><Link className="rowlink" to={`/care/${v.id}`}><span className="grow"><span className="title">{v.providerName}</span><br /><span className="sub">{v.lines.map((l) => horses.byId[l.horseId]?.name ?? 'Horse').filter((x, i, a) => a.indexOf(x) === i).join(', ')}</span></span>›</Link></li>)}</ul>
         </Card>
       )}
 
@@ -75,6 +85,7 @@ export function Today() {
           {on('expenses') && <Link to="/money/expense">Expense</Link>}
           <Link to="/clients/new">Client</Link>
           <Link to="/horses/new">Horse</Link>
+          {on('care') && <Link to="/care/new">Horse care</Link>}
           {on('boarding') && <Link to="/boarding">Board</Link>}
         </div>
       </Card>

@@ -9,3 +9,5 @@ export * from './commands/invoices';
 export * from './commands/payments';
 export * from './commands/board';
 export * from './commands/misc';
+export * from './commands/care';
+export * from './commands/corrections';

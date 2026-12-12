@@ -11,7 +11,7 @@ export function More() {
   const { on } = useModules();
   const [trusted, setTrusted] = useState(isTrustedDevice());
   const items: [string, string, boolean][] = [
-    ['/horses', 'Horses', true], ['/boarding', 'Boarding', on('boarding')], ['/boarding/batch', 'Monthly board billing', on('boarding')],
+    ['/horses', 'Horses', true], ['/care', 'Horse care (farrier, vet, dental)', on('care')], ['/boarding', 'Boarding', on('boarding')], ['/boarding/batch', 'Monthly board billing', on('boarding')],
     ['/money/expense', 'Record an expense', on('expenses')], ['/settings', 'Settings', me.role === 'owner'], ['/settings/services', 'Services & modules', me.role === 'owner'],
   ];
   return (

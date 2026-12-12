@@ -13,6 +13,7 @@ import { HorseForm, Horses } from './screens/Horses';
 import { ExpenseForm, InvoiceView, Money } from './screens/Money';
 import { BoardBatch, Boarding } from './screens/Boarding';
 import { More } from './screens/More';
+import { Care, CareDetail, CareForm } from './screens/Care';
 import { Services, SettingsHome, SettingsSection } from './screens/Settings';
 
 function Ready() {
@@ -37,6 +38,10 @@ function Ready() {
           <Route path="money/expense" element={<ExpenseForm />} />
           <Route path="boarding" element={<Boarding />} />
           <Route path="boarding/batch" element={<BoardBatch />} />
+          <Route path="care" element={<Care />} />
+          <Route path="care/new" element={<CareForm />} />
+          <Route path="care/:id" element={<CareDetail />} />
+          <Route path="care/:id/edit" element={<CareForm />} />
           <Route path="more" element={<More />} />
           <Route path="settings" element={<SettingsHome />} />
           <Route path="settings/services" element={<Services />} />

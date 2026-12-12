@@ -7,10 +7,11 @@
 import { lastDayOfMonth, parseMonth } from '../../dates';
 import { prorateMonthly } from '../../proration';
 import { cents } from '../../money';
-import { Doc, EngineError, PlanBuilder, PostingPlan } from '../plan';
+import { EngineError, PlanBuilder, PostingPlan } from '../plan';
 import { rateAt } from '../rates';
-import type { BoardAssignment, BoardCredit, CatalogRate, Charge, CreditMemo, Invoice } from '../types';
-import { builder, bumpAccount, Ctx, financeSettings, issueMemoToInvoice, mustAccount, neutralizeCharge, nextRevisionId, P, postCharge, requireCents } from './common';
+import type { BoardAssignment, BoardCredit, CatalogRate, Charge, Invoice } from '../types';
+import { builder, bumpAccount, Ctx, financeSettings, mustAccount, nextRevisionId, P, postCharge, requireCents } from './common';
+import { correctChargeAmount } from './corrections';
 import { attachCharges } from './invoices';
 
 export interface BoardRunInput { month: string; accountId: string }
@@ -99,42 +100,9 @@ export async function correctBoardCharge(ctx: Ctx, input: { chargeId: string; ne
   const c = ch.data;
   if (c.sourceType !== 'board' && c.sourceType !== 'boardAddOn') throw new EngineError('not-board', 'This is not a board charge');
   if (c.status === 'void') throw new EngineError('void', 'This charge was already removed');
-  const base = input.chargeId.replace(/_r\d+$/, '');
-  // Effective amount = every live revision of this line minus correction credits already issued.
-  const revisions = (await b.query<Charge>('charges', [['sourceId', '==', c.sourceId], ['date', '==', c.date]]))
-    .filter((x) => x.id.replace(/_r\d+$/, '') === base && x.data.status !== 'void');
-  const memos = await b.query<CreditMemo>('creditMemos', [['chargeBase', '==', base]]);
-  const effective = revisions.reduce((t, x) => t + x.data.amountCents, 0) - memos.reduce((t, m) => t + m.data.amountCents, 0);
-  const diff = input.newAmountCents - effective;
-  if (diff === 0) throw new EngineError('no-change', 'The amount is unchanged');
-  b.line({ label: `Current amount ${(effective / 100).toFixed(2)} → ${(input.newAmountCents / 100).toFixed(2)}`, kind: 'info' });
-  const inv = c.invoiceId ? await b.get<Invoice>(P.invoice(c.invoiceId)) : null;
-  const finalized = inv?.data.status === 'finalized';
-  if (!finalized && revisions.length + memos.length > 1) throw new EngineError('mixed', 'Internal: unexpected revisions on an unfinalized charge');
-  if (!finalized) {
-    await neutralizeCharge(b, ch, 'correction', input.reason, `memo_${ctx.commandId}`);
-    const id = await nextRevisionId(b, 'charges', base, 1);
-    postCharge(b, id, { ...stripCharge(c), unitCents: input.newAmountCents, amountCents: input.newAmountCents, description: `${c.description} (corrected)`, revisionOf: input.chargeId });
-    if (inv?.data.status === 'draft') {
-      const invNow = (await b.get<Invoice>(P.invoice(inv.id)))!;
-      await attachCharges(b, c.accountId, [id], inv.id);
-      b.update(invNow, { chargeIds: [...invNow.data.chargeIds, id], totalCents: invNow.data.totalCents + input.newAmountCents });
-    }
-  } else if (diff > 0) {
-    const id = await nextRevisionId(b, 'charges', base, 1);
-    postCharge(b, id, { ...stripCharge(c), unitCents: diff, amountCents: diff, description: `Board adjustment: ${input.reason}`, revisionOf: input.chargeId });
-  } else {
-    issueMemoToInvoice(b, `memo_${ctx.commandId}`, c.accountId, -diff, 'correction', `Board correction: ${input.reason}`, inv as Doc<Invoice>, [input.chargeId], base);
-  }
+  const { base } = await correctChargeAmount(b, ctx, ch, input.newAmountCents, input.reason, 'Board adjustment');
   await flagAppliedHorseUse(b, c, base, input.newAmountCents);
   return b.finish(`Board correction ${input.chargeId}: ${input.reason}`);
-}
-
-function stripCharge(c: Charge): Omit<Charge, 'status' | 'invoiceId'> {
-  const { status: _s, invoiceId: _i, voidedByCommand: _v, ...rest } = c as Charge & { rev?: number; commandId?: string; createdAt?: unknown; createdBy?: string; updatedAt?: unknown; updatedBy?: string };
-  const r = rest as Record<string, unknown>;
-  for (const k of ['rev', 'commandId', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy']) delete r[k];
-  return r as unknown as Omit<Charge, 'status' | 'invoiceId'>;
 }
 
 /** Mark the month's batch finalized; later runs for that month are supplemental (D34). */

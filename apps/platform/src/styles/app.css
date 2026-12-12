@@ -102,3 +102,12 @@ a { color: var(--sce-green); }
 .daygroup { font-family: var(--sce-font-display); font-size: 1.15rem; color: var(--sce-navy); margin: 14px 0 4px; }
 .status-completed .title { color: var(--sce-success); }
 .status-canceled .title { text-decoration: line-through; color: var(--sce-ink-muted); }
+
+/* Care visits and shared bits */
+.subcard { border: 1px solid var(--sce-line); border-radius: var(--sce-radius); padding: 10px 12px; margin-bottom: 10px; background: #fff; }
+.subcard .title { font-weight: 700; margin-bottom: 6px; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; }
+.kv dt { color: var(--sce-ink-muted); } .kv dd { margin: 0; text-align: right; font-weight: 700; }
+.kv dd.warn { color: var(--sce-danger); }
+.list .right { text-align: right; }
+.error { color: var(--sce-danger); font-weight: 700; }

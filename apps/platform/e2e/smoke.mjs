@@ -18,7 +18,7 @@ const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' })
 const month = today.slice(0, 7);
 const prevMonthStart = (() => { const d = new Date(`${month}-01T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 10); })();
 
-const server = spawn('npx', ['vite', 'preview', '--mode', 'emulator', '--port', '5173', '--strictPort'], { cwd: ROOT, stdio: 'pipe', detached: true });
+const server = spawn('npx', ['vite', 'preview', '--mode', 'emulator', '--host', '127.0.0.1', '--port', '5173', '--strictPort'], { cwd: ROOT, stdio: 'pipe', detached: true });
 const stopServer = () => { try { process.kill(-server.pid, 'SIGTERM'); } catch { /* already gone */ } };
 const failed = new Set();
 await new Promise((res, rej) => { server.stdout.on('data', (d) => String(d).includes('5173') && res()); server.on('exit', rej); setTimeout(() => rej(new Error('preview did not start')), 30000); });
@@ -44,6 +44,7 @@ const confirmPreview = async (expectText) => {
   const toast = page.locator('.toast-error');
   if (await toast.count()) throw new Error(`Command failed in the app: ${await toast.first().innerText()}`);
 };
+const expectValue = async (loc, v) => { const got = await loc.inputValue(); if (got !== v) throw new Error(`Expected ${v}, got ${got}`); };
 const nav = (name) => page.locator('nav.tabbar').getByRole('link', { name }).click();
 
 try {
@@ -163,6 +164,35 @@ try {
   await shot('08-preview-board');
   await confirmPreview('Horse-use credit applied to board');
   await page.getByText('drafted').waitFor();
+
+  S('farrier visit: owner reimburses, farm pays its share, provider paid, reconciled (T7)');
+  await page.goto('http://127.0.0.1:5173/care/new');
+  await page.getByLabel('Provider', { exact: true }).fill('Smith Farrier');
+  await page.getByLabel('Add a horse', { exact: true }).selectOption({ label: 'Biscuit' });
+  await page.getByLabel('Service', { exact: true }).fill('Front shoes');
+  await page.getByLabel('Estimate', { exact: true }).fill('150');
+  await page.getByLabel('Add a horse', { exact: true }).selectOption({ label: 'Maple' });
+  await page.getByLabel('Service', { exact: true }).nth(1).fill('Trim');
+  await page.getByLabel('Estimate', { exact: true }).nth(1).fill('50');
+  await expectValue(page.getByLabel('Who pays', { exact: true }).nth(1), 'farm');
+  await page.getByRole('button', { name: 'Review visit' }).click();
+  await confirmPreview('Nothing is charged until you bill the owners.');
+  await page.getByRole('button', { name: 'Bill owners' }).click();
+  await confirmPreview('Draft care invoice for Jordan Lee');
+  await page.getByRole('button', { name: 'Actual amounts' }).click();
+  await page.getByLabel('Biscuit: Front shoes', { exact: true }).fill('165');
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await confirmPreview('Current amount 150.00 → 165.00');
+  await page.getByText('actuals entered').waitFor();
+  await page.getByRole('button', { name: 'Pay provider' }).click();
+  await expectValue(page.getByLabel('Amount paid', { exact: true }), '215.00');
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await confirmPreview('Paid Smith Farrier');
+  await page.getByRole('button', { name: 'Reconcile' }).click();
+  await confirmPreview();
+  await page.getByText('reconciled', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Farrier visit' }).waitFor();
+  await shot('09a-care-reconciled');
 
   S('T10: turn Lessons off, history stays; turn back on');
   await page.goto('http://127.0.0.1:5173/settings/services');
