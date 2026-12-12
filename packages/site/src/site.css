@@ -14,7 +14,9 @@
 .sx-section { position: relative; max-width: var(--sx-max); margin: 0 auto; padding: 44px 22px; }
 .sx-section + .sx-section { border-top: 1px solid var(--sce-line); }
 .sx-pagehead { max-width: var(--sx-max); margin: 0 auto; padding: 40px 22px 0; }
-.sx-hero { margin: -44px -22px; padding: 72px 26px; background: var(--sce-primary); background-size: cover; background-position: center; color: var(--sce-cream); }
+.sx-t-hero { max-width: none; padding: 0; }
+.sx-hero-in { max-width: var(--sx-max); margin: 0 auto; }
+.sx-hero { padding: 72px 26px; background: var(--sce-primary); background-size: cover; background-position: center; color: var(--sce-cream); }
 .sx-hero h1 { color: var(--sce-cream); font-size: 2.5rem; max-width: 20ch; }
 .sx-lede { font-size: 1.12rem; max-width: 60ch; }
 .sx-hero .sx-lede { color: #EDE6D8; }
@@ -41,7 +43,7 @@
 .sx-tag { position: absolute; top: 12px; right: 16px; z-index: 1; background: #7A5A1E; color: #fff; font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 3px; }
 @container (min-width: 720px) {
   .sx-site h1 { font-size: 3rem; } .sx-hero { padding: 120px 48px; } .sx-hero h1 { font-size: 3.4rem; }
-  .sx-section { padding: 64px 32px; } .sx-hero { margin: -64px -32px; }
+  .sx-section { padding: 64px 32px; } .sx-t-hero { padding: 0; }
   .sx-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 22px; }
   .sx-gallery { grid-template-columns: repeat(3, 1fr); }
   .sx-trainer { grid-template-columns: 340px 1fr; align-items: start; }

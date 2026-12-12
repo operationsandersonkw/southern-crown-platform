@@ -36,7 +36,7 @@ function Section({ s, props }: { s: SiteSection; props: SiteViewProps }) {
       const bg = img(s.media?.[0]);
       inner = (
         <div className="sx-hero" style={bg ? { backgroundImage: `linear-gradient(90deg, rgba(25,25,25,.78), rgba(25,25,25,.35)), url(${bg})` } : undefined}>
-          <h1>{s.heading}</h1>{s.subheading && <p className="sx-lede">{s.subheading}</p>}{link(s.cta, 'sx-btn sx-btn-gold')}
+          <div className="sx-hero-in"><h1>{s.heading}</h1>{s.subheading && <p className="sx-lede">{s.subheading}</p>}{link(s.cta, 'sx-btn sx-btn-gold')}</div>
         </div>
       );
       break;

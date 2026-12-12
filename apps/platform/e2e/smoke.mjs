@@ -31,7 +31,8 @@ const page = await ctx.newPage();
 page.on('console', (m) => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errors.push(`[${step}] ${m.text()}`); });
 page.on('pageerror', (e) => errors.push(`[${step}] ${e.message}`));
 page.on('requestfailed', (r) => failed.add(`${r.failure()?.errorText} ${r.url().slice(0, 100)}`));
-page.on('dialog', (d) => d.accept());
+const acceptDialogs = (d) => d.accept();
+page.on('dialog', acceptDialogs);
 const shot = (n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true });
 const S = (name) => { step = name; console.log('·', name); };
 const confirmPreview = async (expectText) => {
@@ -285,7 +286,17 @@ try {
   await page.getByText('Saved. Still private: nothing is published.').waitFor();
   await shot('31-studio-home-editor');
   await page.reload();
-  await page.getByRole('button', { name: /exceptional partnerships!/ }).waitFor();
+  await page.getByRole('button', { name: /exceptional partnerships!/ }).click();
+  // UR-3.2: unsaved changes are not lost by tapping away.
+  await page.getByLabel('Heading', { exact: true }).fill('Unsaved heading');
+  page.off('dialog', acceptDialogs);
+  let warned = '';
+  page.once('dialog', (d) => { warned = d.message(); d.dismiss(); });
+  await page.locator('nav.tabbar').getByRole('link', { name: 'Clients' }).click();
+  await page.waitForTimeout(300);
+  if (!/not saved/.test(warned) || !page.url().includes('/studio/page/')) throw new Error('Unsaved warning missing');
+  page.on('dialog', acceptDialogs);
+  await page.getByRole('button', { name: 'Discard' }).click();
   await page.getByRole('link', { name: 'Preview' }).click();
   const site = page.locator('.sx-site');
   await site.getByRole('heading', { name: /exceptional partnerships!/ }).waitFor();
@@ -336,6 +347,14 @@ try {
   if (await page.getByRole('link', { name: /Visitor One Family/ }).count()) throw new Error('Invited owner can see visitor data');
   // Start over: a fresh sandbox.
   await v1.vp.goto('http://127.0.0.1:5173/more');
+  // UR-4.4: asks first. Declining keeps everything; accepting starts fresh.
+  v1.vp.once('dialog', (d) => { if (!/Start over with fresh sample data\?/.test(d.message())) throw new Error('unexpected dialog'); d.dismiss(); });
+  await v1.vp.getByRole('button', { name: 'Start over with fresh sample data' }).click();
+  await v1.vp.waitForTimeout(500);
+  await v1.vp.goto('http://127.0.0.1:5173/clients');
+  await v1.vp.getByRole('link', { name: /Visitor One Family/ }).waitFor();
+  await v1.vp.goto('http://127.0.0.1:5173/more');
+  v1.vp.once('dialog', (d) => d.accept());
   await v1.vp.getByRole('button', { name: 'Start over with fresh sample data' }).click();
   await v1.vp.getByText('Lily Whitfield on Pepper').waitFor({ timeout: 120000 });
   await v1.vp.goto('http://127.0.0.1:5173/clients');

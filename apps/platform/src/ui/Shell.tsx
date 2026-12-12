@@ -28,7 +28,7 @@ export function Shell() {
   ];
   return (
     <div className="app">
-      {(isDemo || me.visitor) && <div className="demo-banner" role="status">Demo: all names and amounts are fictional{me.visitor ? ' and private to you' : ''}. <button className="linkish" onClick={() => void (me.visitor && __SCE_ENV__ !== 'business' ? import('../lib/visitor').then((v) => v.leaveVisitorDemo()) : signOutAndClear())}>{me.visitor ? 'Start over' : 'Exit demo'}</button></div>}
+      {(isDemo || me.visitor) && <div className="demo-banner" role="status">Demo: all names and amounts are fictional{me.visitor ? ' and private to you' : ''}. <button className="linkish" onClick={() => void (me.visitor && __SCE_ENV__ !== 'business' ? import('../lib/visitor').then((v) => v.confirmStartOver()) : signOutAndClear())}>{me.visitor ? 'Start over' : 'Exit demo'}</button></div>}
       <header className="topbar"><span className="wordmark">SOUTHERN CROWN</span><span className="wordmark-sub">EQUESTRIAN</span></header>
       <Suspense fallback={<p className="muted small" style={{ padding: 24 }} role="status">Loading…</p>}><Outlet /></Suspense>
       <nav className="tabbar" aria-label="Main">

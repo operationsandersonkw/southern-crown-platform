@@ -35,6 +35,7 @@ for (const [name, engine, device] of runs) {
     t.reloadMs = Date.now() - t0;
     // Clean up: Start over deletes this visitor's sign-in and opens a fresh demo.
     await page.locator('nav.tabbar').getByRole('link', { name: 'More' }).click();
+    page.once('dialog', (d) => d.accept());   // it asks first (UR-4.4)
     await page.getByRole('button', { name: 'Start over with fresh sample data' }).click();
     await page.getByText('Lily Whitfield on Pepper').waitFor({ timeout: 90000 });
     // (The fresh demo left behind is removed by the daily cleanup.)

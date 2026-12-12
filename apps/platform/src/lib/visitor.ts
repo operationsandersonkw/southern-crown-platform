@@ -58,3 +58,9 @@ export async function leaveVisitorDemo(): Promise<void> {
   if (u && isVisitorUser(u)) await withTimeout(deleteUser(u), 8000, 'Leaving the demo').catch(() => { /* janitor removes it later */ });
   await signOutAndClear('/?explore=1');
 }
+
+export const START_OVER_MESSAGE = 'Start over with fresh sample data? Everything you added or changed in this demo will be removed.';
+/** Asks first (UR-4.4); only then removes this demo and opens a fresh one. */
+export async function confirmStartOver(): Promise<void> {
+  if (window.confirm(START_OVER_MESSAGE)) await leaveVisitorDemo();
+}

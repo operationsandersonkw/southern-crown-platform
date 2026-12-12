@@ -21,7 +21,7 @@ export function More() {
       {me.visitor && (
         <Card title="Your demo">
           <p className="small" style={{ marginTop: 0 }}>Everything here is fictional and visible only to you. Demos are removed automatically after a few days.</p>
-          <button className="btn btn-quiet btn-block" onClick={() => { if (__SCE_ENV__ !== 'business') void import('../lib/visitor').then((v) => v.leaveVisitorDemo()); }}>Start over with fresh sample data</button>
+          <button className="btn btn-quiet btn-block" onClick={() => { if (__SCE_ENV__ !== 'business') void import('../lib/visitor').then((v) => v.confirmStartOver()); }}>Start over with fresh sample data</button>
         </Card>
       )}
       {!me.visitor && <Card title="This device">

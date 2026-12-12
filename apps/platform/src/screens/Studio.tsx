@@ -15,11 +15,12 @@ import { db } from '../lib/firebase';
 import { dref, useCol, useDocData } from '../lib/data';
 import { useProfile } from '../lib/auth';
 import { Badge, Card, Empty, Field, Page, Segmented, Select, TextArea } from '../ui/kit';
+import { useUnsavedWarning } from '../lib/unsaved';
 
 type Draft = SitePage & { rev?: number; updatedAt?: unknown; updatedBy?: string };
-const VIS: { value: Visibility; label: string }[] = [{ value: 'disabled', label: 'Off' }, { value: 'internal', label: 'Private' }, { value: 'public', label: 'Website' }];
+const VIS: { value: Visibility; label: string }[] = [{ value: 'disabled', label: 'Hidden' }, { value: 'internal', label: 'Private' }, { value: 'public', label: 'On my website' }];
 const visBadge = (v: Visibility, placeholder?: boolean) =>
-  placeholder ? <Badge tone="warn">Placeholder</Badge> : v === 'public' ? <Badge tone="good">Website</Badge> : v === 'internal' ? <Badge>Private</Badge> : <Badge tone="bad">Off</Badge>;
+  placeholder ? <Badge tone="warn">Placeholder</Badge> : v === 'public' ? <Badge tone="good">On my website</Badge> : v === 'internal' ? <Badge>Private</Badge> : <Badge tone="bad">Hidden</Badge>;
 const ITEM_TYPES: SectionType[] = ['cards', 'prices', 'contact', 'testimonials', 'availability'];
 const clean = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;   // Firestore refuses undefined
 
@@ -80,10 +81,10 @@ export function StudioHome() {
       )}
       <Card title="How it works">
         <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
-          <li><strong>Website</strong>: will appear on the site once it is published.</li>
-          <li><strong>Private</strong>: visible only here and in the preview.</li>
-          <li><strong>Off</strong>: hidden everywhere; kept for later.</li>
-          <li><strong>Placeholder</strong>: not real yet; never published, even when set to Website.</li>
+          <li><strong>On my website</strong>: appears on the website once you publish it. Publishing is a separate step you approve.</li>
+          <li><strong>Private</strong>: only you see it, here and in the preview.</li>
+          <li><strong>Hidden</strong>: not shown anywhere, but kept for later.</li>
+          <li><strong>Placeholder</strong>: wording or photos that are not real yet. Never published, even when set to On my website.</li>
         </ul>
       </Card>
     </Page>
@@ -98,6 +99,7 @@ export function StudioPage() {
   const [open, setOpen] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
+  useUnsavedWarning(edit !== null);
   if (live.loading) return <Page title="Page" back="/studio"><p className="muted">Loading…</p></Page>;
   if (!live.data) return <Page title="Page" back="/studio"><Empty>This page does not exist.</Empty></Page>;
   const page: Draft = edit ?? { ...live.data, id: pageId };
@@ -186,7 +188,7 @@ function SectionEditor({ s, onChange, onDelete }: { s: SiteSection; onChange: (p
   return (
     <div className="studio-editor">
       <Segmented label="Section visibility" value={s.state} options={VIS} onChange={(v) => onChange({ state: v })} />
-      <label className="check"><input type="checkbox" checked={!!s.placeholder} onChange={(e) => onChange({ placeholder: e.target.checked })} />Placeholder (not real yet; never published)</label>
+      <label className="check"><input type="checkbox" checked={!!s.placeholder} onChange={(e) => onChange({ placeholder: e.target.checked })} />Placeholder: not real yet, so it is never published</label>
       <Field label="Heading" value={s.heading ?? ''} maxLength={LIMITS.heading} onChange={(e) => onChange({ heading: e.target.value })} />
       {['hero', 'text', 'trainer'].includes(s.type) && <Field label="Subheading" value={s.subheading ?? ''} maxLength={LIMITS.subheading} onChange={(e) => onChange({ subheading: e.target.value })} />}
       {s.type !== 'hero' && s.type !== 'gallery' && <TextArea label="Text" rows={5} value={s.body ?? ''} maxLength={LIMITS.body} onChange={(e) => onChange({ body: e.target.value })} />}

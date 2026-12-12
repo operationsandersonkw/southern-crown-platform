@@ -1,4 +1,25 @@
-# Development Roadmap (Revised against all 36 sections)
+# Development Roadmap
+
+> **Revised Dec 12, 2026 after the usability review (docs/14).** There is no hard Christmas deadline:
+> quality, usability and security come first. The original phase plan is kept below for history.
+> Every finding from the review is tracked by ID in `docs/14-usability-review.md`, and that checklist is
+> included in each progress report.
+
+## Current order of work
+| Assignment | Scope | Done when |
+|---|---|---|
+| **A: Website Studio (current)** | Studio editor and preview (stage 1 done) · announcements and testimonials · public site app with holding page · publish/unpublish pipeline built and tested but **switched off** · website media after the storage decision (docs/15). Quick safety fixes found along the way (e.g. UR-4.4). | T11/T12 pass; the logged-out public URL shows no draft content; site stays unpublished. |
+| **B: Usability and Settings overhaul** | Plain-language audit and term map (UR-2) · Settings reorganized into 10 barn-friendly sections with Save, confirmations, unsaved-change warnings, single source per setting (UR-3) · Services I Offer with three plain states · navigation (Horses and Boarding prominent, no duplicates, responsive desktop) (UR-4) · AM/PM and money formatting · invoice status clarity and review/finalize/share flow (UR-6) · **configurable boarding policies** (due day, short months, current vs upcoming month, proration, horse-use limits, late policy) with financial tests (UR-3.7) · working exports and meaningful backup reminders (UR-3.11). | Each UR item verified on the deployed demo (iPhone, Android, desktop) with regression tests. |
+| **C: Horses, care and records** | Approved photo/document storage (UR-10) · comprehensive horse profiles (UR-7) · care records and reminders on Today · "enter once" care visits (UR-8) · training/ride logs and photo updates · recurring lessons, lesson type/price selection, trainer assignment (UR-5). | Same acceptance standard; care reminders appear on Today; recurring lessons never charge early. |
+| **D: Private boarder portal** | Owner sign-in, shared records, configurable notifications (UR-9). Data model prepared in C (docs/02 §14). | Owners see only what Esther shared; isolation proven in rules tests. |
+
+Standing rules throughout: no real client or financial data until account security (2FA) is complete; no
+public website publishing without Esther's approval; $0 recurring cost; no billing without approval;
+every deploy goes through tests, bundle isolation and live checks.
+
+---
+
+## Original plan (Dec 11, kept for history)
 
 **Status: APPROVED Dec 11, 2026.** P0 is in progress. Stretch goal priority: gift certificates, then scheduled announcements. Parties and photography are editable, activatable and invoiceable via custom invoices at Christmas (D29). The December 23 target never overrides financial integrity, privacy or security.
 

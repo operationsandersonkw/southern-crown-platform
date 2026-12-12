@@ -55,7 +55,7 @@ export function VisitorSetup({ onBusy }: { onBusy: (busy: boolean) => void }) {
         <>
           <p className="notice" role="alert">{err}</p>
           <button className="btn btn-primary btn-block" onClick={() => void run()}>Try again</button>
-          <button className="btn btn-quiet btn-block" onClick={() => { if (__SCE_ENV__ !== 'business') void import('../lib/visitor').then((v) => v.leaveVisitorDemo()); }}>Start over</button>
+          <button className="btn btn-quiet btn-block" onClick={() => { if (__SCE_ENV__ !== 'business') void import('../lib/visitor').then((v) => v.confirmStartOver()); }}>Start over</button>
         </>
       )}
     </div></div>
