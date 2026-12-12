@@ -1,5 +1,5 @@
 {
-  "firestore": { "rules": "rules/business.rules" },
+  "firestore": { "rules": "rules/business.rules", "indexes": "rules/business.indexes.json" },
   "emulators": {
     "firestore": { "port": 8080 },
     "singleProjectMode": false,

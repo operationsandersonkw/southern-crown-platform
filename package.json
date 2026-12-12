@@ -9,7 +9,7 @@
   "scripts": {
     "test:rules": "firebase emulators:exec --only firestore --project demo-sce-test \"vitest run --root rules\"",
     "test:unit": "vitest run --root packages",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -p tsconfig.json"
   },
   "engines": {
     "node": ">=20"

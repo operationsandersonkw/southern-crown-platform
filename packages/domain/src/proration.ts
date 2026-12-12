@@ -1,5 +1,5 @@
 import { cents, Cents, divRoundHalfUp } from './money';
-import { Day, parseDay, daysInMonth } from './dates';
+import { Day, parseDay, parseMonth, daysInMonth } from './dates';
 
 /**
  * Board proration by actual calendar days (provisional default Q-B6, D38).
@@ -12,7 +12,7 @@ export function prorateMonthly(
   start: Day,
   end: Day | null,
 ): { days: number; daysInMonth: number; amount: Cents } {
-  const [y, m] = month.split('-').map(Number);
+  const { y, m } = parseMonth(month);
   const dim = daysInMonth(y, m);
   const first = `${month}-01`;
   const last = `${month}-${String(dim).padStart(2, '0')}`;

@@ -9,7 +9,7 @@ export function daysInMonth(y: number, m: number): number {
 export function parseDay(d: Day): { y: number; m: number; day: number } {
   const r = DAY_RE.exec(d);
   if (!r) throw new Error(`Invalid date: ${d}`);
-  const y = +r[1], m = +r[2], day = +r[3];
+  const y = Number(r[1]), m = Number(r[2]), day = Number(r[3]);
   if (m < 1 || m > 12 || day < 1 || day > daysInMonth(y, m)) throw new Error(`Invalid date: ${d}`);
   return { y, m, day };
 }
@@ -19,8 +19,17 @@ export function monthKey(d: Day): string {
   return d.slice(0, 7);
 }
 
+const MONTH_RE = /^(\d{4})-(\d{2})$/;
+/** Parses 'YYYY-MM'. */
+export function parseMonth(month: string): { y: number; m: number } {
+  const r = MONTH_RE.exec(month);
+  const y = Number(r?.[1]), m = Number(r?.[2]);
+  if (!r || m < 1 || m > 12) throw new Error(`Invalid month: ${month}`);
+  return { y, m };
+}
+
 export function lastDayOfMonth(month: string): Day {
-  const [y, m] = month.split('-').map(Number);
+  const { y, m } = parseMonth(month);
   return `${month}-${String(daysInMonth(y, m)).padStart(2, '0')}`;
 }
 

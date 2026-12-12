@@ -1,0 +1,3 @@
+{
+  "firestore": { "rules": "rules/website.rules", "indexes": "rules/website.indexes.json" }
+}
