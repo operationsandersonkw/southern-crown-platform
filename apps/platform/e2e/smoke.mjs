@@ -266,6 +266,51 @@ try {
   await page.getByRole('button', { name: 'Add sample data' }).click();
   await page.getByText('Sample data can only be added to an empty demo.').waitFor();
 
+  S('one-tap visitor demo: no account, isolated sandbox');
+  const openVisitor = async (tag) => {
+    const vctx = await browser.newContext({ ...devices['Pixel 7'] });
+    const vp = await vctx.newPage();
+    vp.on('console', (m) => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errors.push(`[${step}/${tag}] ${m.text()}`); });
+    vp.on('pageerror', (e) => errors.push(`[${step}/${tag}] ${e.message}`));
+    await vp.goto('http://127.0.0.1:5173/');
+    const t0 = Date.now();
+    await vp.getByRole('button', { name: 'Explore the demo' }).click();
+    await vp.getByText('Lily Whitfield on Pepper').waitFor({ timeout: 120000 });
+    console.log(`  ${tag}: tap to filled Today in ${Date.now() - t0} ms`);
+    return { vctx, vp };
+  };
+  const v1 = await openVisitor('visitor 1');
+  await v1.vp.screenshot({ path: `${SHOTS}/20-visitor-today.png`, fullPage: true });
+  await v1.vp.locator('nav.tabbar').getByRole('link', { name: 'Clients' }).click();
+  await v1.vp.getByRole('link', { name: /Grace Bennett/ }).filter({ hasText: '$75.00' }).waitFor({ timeout: 10000 });
+  await v1.vp.goto('http://127.0.0.1:5173/clients/new');
+  await v1.vp.getByRole('radio', { name: 'Family' }).click();
+  await v1.vp.getByLabel(/Family name/).fill('Visitor One Family');
+  await v1.vp.getByLabel(/First rider/).fill('Vee One');
+  await v1.vp.getByRole('button', { name: 'Save client' }).click();
+  await v1.vp.getByRole('heading', { name: 'Visitor One Family' }).waitFor();
+  // Reload keeps the same private demo (no second setup).
+  await v1.vp.reload();
+  await v1.vp.goto('http://127.0.0.1:5173/clients');
+  await v1.vp.getByRole('link', { name: /Visitor One Family/ }).waitFor({ timeout: 15000 });
+  const v2 = await openVisitor('visitor 2');
+  await v2.vp.locator('nav.tabbar').getByRole('link', { name: 'Clients' }).click();
+  await v2.vp.getByRole('link', { name: /Grace Bennett/ }).waitFor();
+  if (await v2.vp.getByRole('link', { name: /Visitor One Family/ }).count()) throw new Error('Visitor 2 can see visitor 1 data');
+  // The invited demo owner does not see visitor data either.
+  await page.goto('http://127.0.0.1:5173/clients');
+  await page.getByRole('link', { name: /Grace Bennett/ }).waitFor();
+  if (await page.getByRole('link', { name: /Visitor One Family/ }).count()) throw new Error('Invited owner can see visitor data');
+  // Start over: a fresh sandbox.
+  await v1.vp.goto('http://127.0.0.1:5173/more');
+  await v1.vp.getByRole('button', { name: 'Start over with fresh sample data' }).click();
+  await v1.vp.getByRole('button', { name: 'Explore the demo' }).click();
+  await v1.vp.getByText('Lily Whitfield on Pepper').waitFor({ timeout: 120000 });
+  await v1.vp.goto('http://127.0.0.1:5173/clients');
+  await v1.vp.getByRole('link', { name: /Grace Bennett/ }).waitFor();
+  if (await v1.vp.getByRole('link', { name: /Visitor One Family/ }).count()) throw new Error('Start over kept old data');
+  await v1.vctx.close(); await v2.vctx.close();
+
   console.log(errors.length ? `\nConsole errors:\n${errors.join('\n')}` : '\nNo console errors.');
   console.log('E2E PASSED');
   process.exitCode = errors.length ? 1 : 0;

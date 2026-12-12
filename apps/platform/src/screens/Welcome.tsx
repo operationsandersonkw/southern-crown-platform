@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useProfile } from '../lib/auth';
 import { seedConfiguration, setupErrorMessage } from '../lib/setup';
 
@@ -28,6 +28,36 @@ export function Welcome({ onBusy }: { onBusy: (busy: boolean) => void }) {
         </>
       ) : <p className="muted">The owner needs to finish first-time setup before you can continue.</p>}
       {err && <p className="notice" role="alert">{err}</p>}
+    </div></div>
+  );
+}
+
+/** Demo visitors: no button to press. The sandbox fills itself, with progress and a retry. */
+export function VisitorSetup({ onBusy }: { onBusy: (busy: boolean) => void }) {
+  const [step, setStep] = useState('Opening your private demo');
+  const [err, setErr] = useState<string | null>(null);
+  const started = useRef(false);
+  const run = async () => {
+    if (__SCE_ENV__ === 'business') return;
+    setErr(null); onBusy(true);
+    try { const v = await import('../lib/visitor'); await v.prepareVisitorSandbox(setStep); }
+    catch (e) { setErr(setupErrorMessage(e)); }
+    finally { onBusy(false); }
+  };
+  useEffect(() => { if (!started.current) { started.current = true; void run(); } }, []);
+  return (
+    <div className="gate"><div className="gate-card">
+      <span className="wordmark">SOUTHERN CROWN</span><span className="wordmark-sub">EQUESTRIAN · DEMO</span>
+      <h1 className="greeting">Setting up your demo barn</h1>
+      <p className="muted small">Fictional clients, horses, lessons and invoices, just for you. Nothing you do here is seen by anyone else.</p>
+      {!err && <p className="muted small" role="status" aria-live="polite"><span className="spinner" aria-hidden="true" /> {step}…</p>}
+      {err && (
+        <>
+          <p className="notice" role="alert">{err}</p>
+          <button className="btn btn-primary btn-block" onClick={() => void run()}>Try again</button>
+          <button className="btn btn-quiet btn-block" onClick={() => { if (__SCE_ENV__ !== 'business') void import('../lib/visitor').then((v) => v.leaveVisitorDemo()); }}>Start over</button>
+        </>
+      )}
     </div></div>
   );
 }

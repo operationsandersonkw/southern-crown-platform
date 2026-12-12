@@ -36,6 +36,8 @@ service cloud.firestore {
       return cid is string
         && existsAfter(/databases/$(db)/documents/commands/$(cid))
         && getAfter(/databases/$(db)/documents/commands/$(cid)).data.actorUid == request.auth.uid
+        // ...and the command was written by THIS request, not cited from an earlier one.
+        && getAfter(/databases/$(db)/documents/commands/$(cid)).data.at == request.time
         && existsAfter(/databases/$(db)/documents/auditLog/$(cid));
     }
     function finWrite() { return can('finance') && inCommand(); }

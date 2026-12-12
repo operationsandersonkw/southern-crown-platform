@@ -2,8 +2,9 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { setDataRoot } from './data';
 
-export interface Profile { email: string; displayName: string; role: 'owner' | 'staff'; permissions: string[]; active: boolean }
+export interface Profile { email: string; displayName: string; role: 'owner' | 'staff'; permissions: string[]; active: boolean; visitor?: boolean }
 export type AuthState =
   | { status: 'loading' }
   | { status: 'signedOut' }
@@ -15,7 +16,16 @@ export type AuthState =
 const Ctx = createContext<{ state: AuthState; refresh: () => void }>({ state: { status: 'loading' }, refresh: () => {} });
 
 async function resolve(user: User | null): Promise<AuthState> {
+  setDataRoot('');
   if (!user) return { status: 'signedOut' };
+  if (__SCE_ENV__ !== 'business') {
+    // Demo visitor: owner of their own isolated sandbox only (rules enforce it, D52).
+    const v = await import('./visitor');
+    if (v.isVisitorUser(user)) {
+      setDataRoot(v.visitorRoot(user.uid));
+      return { status: 'ready', user, profile: { email: '', displayName: 'Demo visitor', role: 'owner', permissions: [], active: true, visitor: true } };
+    }
+  }
   const p = await getDoc(doc(db, 'users', user.uid)).catch(() => null);
   if (p?.exists() && p.data().active === true) return { status: 'ready', user, profile: p.data() as Profile };
   if (!user.emailVerified) return { status: 'unverified', user };

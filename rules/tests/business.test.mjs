@@ -129,6 +129,12 @@ describe('financial writes require a recorded command (D23)', () => {
     const b2 = commandBatch(db, OWNER, 'cmd3'); b2.set(doc(db, 'charges', 'c4'), { amountCents: 1, status: 'open', commandId: 'cmd3' });
     await assertFails(b2.commit());
   });
+  it('a write cannot cite a command recorded by an earlier request', async () => {
+    const db = as(OWNER); const b = commandBatch(db, OWNER, 'cmd9');
+    b.set(doc(db, 'charges', 'c9'), { amountCents: 1, status: 'open', commandId: 'cmd9' });
+    await assertSucceeds(b.commit());
+    await assertFails(setDoc(doc(db, 'charges', 'c10'), { amountCents: 1, status: 'open', commandId: 'cmd9' }));
+  });
   it('malformed money is rejected (float / string)', async () => {
     const db = as(OWNER);
     const b1 = commandBatch(db, OWNER, 'cmd4'); b1.set(doc(db, 'charges', 'c5'), { amountCents: 75.5, status: 'open', commandId: 'cmd4' });

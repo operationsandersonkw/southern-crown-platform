@@ -31,7 +31,7 @@ jobs:
         id: sel
         run: |
           case "${{ inputs.target }}" in
-            demo)     echo "project=sce-demo-2026" >> "$GITHUB_OUTPUT"; echo "num=305091155527" >> "$GITHUB_OUTPUT"; echo "config=firebase.json" >> "$GITHUB_OUTPUT";;
+            demo)     echo "project=sce-demo-2026" >> "$GITHUB_OUTPUT"; echo "num=305091155527" >> "$GITHUB_OUTPUT"; echo "config=firebase.demo.json" >> "$GITHUB_OUTPUT";;
             business) echo "project=sce-platform" >> "$GITHUB_OUTPUT"; echo "num=1027314633043" >> "$GITHUB_OUTPUT"; echo "config=firebase.json" >> "$GITHUB_OUTPUT";;
             website)  echo "project=southern-crown-equestrian" >> "$GITHUB_OUTPUT"; echo "num=525952239413" >> "$GITHUB_OUTPUT"; echo "config=firebase.website.json" >> "$GITHUB_OUTPUT";;
             *) echo "::error::No Firebase environment selected. Deployment refused."; exit 1;;
@@ -53,7 +53,7 @@ jobs:
       - run: npm ci
       # Never deploy anything that has not passed its tests.
       - run: npm run typecheck && npm run test:unit
-      - run: npm run test:rules
+      - run: node deploy/gen-demo-rules.mjs --check && npm run test:rules
       - name: Build the app for this project only
         if: contains(steps.sel.outputs.only, 'hosting')
         run: npm run build:${{ inputs.target }} -w @sce/platform

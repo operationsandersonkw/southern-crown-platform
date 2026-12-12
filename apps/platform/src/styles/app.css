@@ -111,3 +111,11 @@ a { color: var(--sce-green); }
 .kv dd.warn { color: var(--sce-danger); }
 .list .right { text-align: right; }
 .error { color: var(--sce-danger); font-weight: 700; }
+
+/* One-tap demo (D52) */
+.demo-banner .linkish { background: none; border: 0; padding: 0 0 0 6px; font: inherit; color: var(--sce-navy); text-decoration: underline; cursor: pointer; }
+.explore p:first-child { margin-top: 4px; }
+.btn-lg { min-height: 56px; font-size: 1.05rem; }
+.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--sce-line); border-top-color: var(--sce-gold); border-radius: 50%; vertical-align: -2px; animation: sce-spin .8s linear infinite; }
+@keyframes sce-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }

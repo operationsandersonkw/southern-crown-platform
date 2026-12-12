@@ -30,9 +30,24 @@ export function SignIn() {
     try { await signInWithEmailAndPassword(auth, email.trim(), password); } catch (err) { setMsg(friendly((err as { code: string }).code)); } finally { setBusy(false); }
   };
   const reset = async () => { if (!email) { setMsg('Enter your email first.'); return; } await sendPasswordResetEmail(auth, email.trim()).catch(() => {}); setMsg('If that email has an account, a reset link is on its way.'); };
+  const [exploring, setExploring] = useState(false);
+  const explore = async () => {
+    if (__SCE_ENV__ === 'business') return;
+    setExploring(true); setMsg(null);
+    try { const v = await import('../lib/visitor'); await v.startVisitor(); }
+    catch (e) { setMsg((e as Error).message.includes('taking too long') ? (e as Error).message : 'The demo could not open. Check the connection and try again.'); setExploring(false); }
+  };
   return (
     <GateCard>
-      <p className="muted">Private business platform. Access is by invitation only.</p>
+      {__SCE_ENV__ !== 'business' && (
+        <div className="explore">
+          <p>See how Southern Crown runs a barn day: lessons, clients, horses, board and invoices, filled with fictional sample data.</p>
+          <button className="btn btn-primary btn-block btn-lg" onClick={explore} disabled={exploring}>{exploring ? 'Opening the demo…' : 'Explore the demo'}</button>
+          <p className="muted small">No sign-up needed. Your demo is private to this device.</p>
+          <div className="divider">invited to the demo?</div>
+        </div>
+      )}
+      {__SCE_ENV__ === 'business' && <p className="muted">Private business platform. Access is by invitation only.</p>}
       <button className="btn btn-navy btn-block" onClick={google}>Continue with Google</button>
       <div className="divider">or</div>
       <form onSubmit={submit}>

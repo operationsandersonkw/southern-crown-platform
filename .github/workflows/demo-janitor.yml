@@ -1,0 +1,28 @@
+# Daily cleanup of one-tap visitor demos older than 7 days (D52). DEMO project only.
+# Off until the one-time setup (deploy/setup-janitor.sh) is done and the repository
+# variable DEMO_JANITOR is set to "on".
+name: Demo cleanup
+on:
+  schedule: [{ cron: '17 8 * * *' }]
+  workflow_dispatch:
+    inputs:
+      dry_run: { description: Only count, type: boolean, default: true }
+permissions:
+  contents: read
+  id-token: write
+concurrency: { group: demo-janitor, cancel-in-progress: false }
+jobs:
+  clean:
+    if: github.ref == 'refs/heads/main' && vars.DEMO_JANITOR == 'on'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/305091155527/locations/global/workloadIdentityPools/github/providers/github
+          service_account: demo-janitor@sce-demo-2026.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+      - run: node deploy/demo-janitor.mjs ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }}

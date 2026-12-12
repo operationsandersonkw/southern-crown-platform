@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthProvider, useAuth } from './lib/auth';
+import { AuthProvider, useAuth, useProfile } from './lib/auth';
 import { CommandProvider } from './lib/commands';
 import { useDocData } from './lib/data';
 import { Shell } from './ui/Shell';
 import { Invited, Loading, NotInvited, SignIn, Unverified } from './screens/Gates';
-import { Welcome } from './screens/Welcome';
+import { VisitorSetup, Welcome } from './screens/Welcome';
 import { Today } from './screens/Today';
 import { LessonForm, Lessons } from './screens/Lessons';
 import { ClientForm, Clients } from './screens/Clients';
@@ -18,10 +18,12 @@ import { Care, CareDetail, CareForm } from './screens/Care';
 import { Services, SettingsHome, SettingsSection } from './screens/Settings';
 
 function Ready() {
-  const onboarding = useDocData<{ welcomed?: boolean }>('settings/onboarding');
+  const me = useProfile();
+  const onboarding = useDocData<{ welcomed?: boolean; sampleLoaded?: boolean }>('settings/onboarding');
   // Stay on Welcome until setup is confirmed by the server, not just applied locally.
   const [settingUp, setSettingUp] = useState(false);
   if (onboarding.loading) return <Loading />;
+  if (me.visitor && (!onboarding.data?.sampleLoaded || settingUp)) return <VisitorSetup onBusy={setSettingUp} />;
   if (!onboarding.data?.welcomed || settingUp) return <Welcome onBusy={setSettingUp} />;
   return (
     <CommandProvider>

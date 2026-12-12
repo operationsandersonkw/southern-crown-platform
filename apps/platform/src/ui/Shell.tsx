@@ -1,6 +1,8 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { isDemo } from '../lib/env';
 import { useModules } from '../lib/modules';
+import { useProfile } from '../lib/auth';
+import { signOutAndClear } from '../lib/firebase';
 
 const I = {
   today: <path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" />,
@@ -13,6 +15,7 @@ const Icon = ({ k }: { k: keyof typeof I }) => <svg viewBox="0 0 24 24" width="2
 
 export function Shell() {
   const { on } = useModules();
+  const me = useProfile();
   const tabs: { to: string; label: string; k: keyof typeof I; show: boolean }[] = [
     { to: '/', label: 'Today', k: 'today', show: true },
     { to: '/lessons', label: 'Lessons', k: 'lessons', show: on('lessons') },
@@ -22,7 +25,7 @@ export function Shell() {
   ];
   return (
     <div className="app">
-      {isDemo && <div className="demo-banner" role="status">Demo: all names and amounts are fictional. <a href="https://sce-platform.web.app">Exit demo</a></div>}
+      {(isDemo || me.visitor) && <div className="demo-banner" role="status">Demo: all names and amounts are fictional{me.visitor ? ' and private to you' : ''}. <button className="linkish" onClick={() => void (me.visitor && __SCE_ENV__ !== 'business' ? import('../lib/visitor').then((v) => v.leaveVisitorDemo()) : signOutAndClear())}>{me.visitor ? 'Start over' : 'Exit demo'}</button></div>}
       <header className="topbar"><span className="wordmark">SOUTHERN CROWN</span><span className="wordmark-sub">EQUESTRIAN</span></header>
       <Outlet />
       <nav className="tabbar" aria-label="Main">
