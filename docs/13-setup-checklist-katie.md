@@ -19,7 +19,9 @@
 
 ---
 
-## Assignment 2: Secure the projects and enable keyless deploys (about 30–40 min)
+## Assignment 2: Secure the projects and enable keyless deploys ✅ Done (Dec 12)
+
+Katie's report: all parts A–E complete. Claude verified read-only afterwards: every API key refuses other websites and unused APIs; the deployed rules are live (private collections refuse the public; the website's site pointer is readable but empty); authorized domains are the projects' own hosting domains plus localhost. Intentional deviation: the website key also allows `sce-platform.web.app` and `sce-platform.firebaseapp.com` for Website Studio (see Assignment 3, step 1). The original steps are kept below for reference.
 
 Status Dec 12, checked read-only by Claude:
 - All three Firestore databases exist and currently **deny all access**. That is safe; nothing can be read or written until the approved rules are deployed.
@@ -148,8 +150,8 @@ The console is not limited by security rules, so this works before and after Par
 ### Part E: Deploy the approved security rules (after Claude confirms `main` is ready)
 Do this before anyone signs into the app with real data.
 1. Go to https://github.com/operationsandersonkw/southern-crown-platform/actions.
-2. In the left list, click **Deploy Firestore rules**, then **Run workflow** (right side).
-3. Branch: **main**. Which project: **demo**. Click **Run workflow**.
+2. In the left list, click **Deploy** (formerly "Deploy Firestore rules"), then **Run workflow** (right side).
+3. Branch: **main**. Which Firebase project: **demo**. What to deploy: **rules**. Click **Run workflow**. Leaving either box on "(choose)" refuses to deploy.
 4. Wait for the green check (about 2 minutes). If it turns red, open it and send Claude the last 20 lines of the failed step. Nothing secret appears there.
 5. Repeat for **business**, then **website**.
 
@@ -165,9 +167,38 @@ A deployment always requires choosing a project; there is no default.
 
 ---
 
+## Assignment 3: Studio sign-in domain and your demo login (about 10 min)
+
+**1. Let Website Studio sign in to the website project (console).**
+https://console.firebase.google.com → **southern-crown-equestrian** → **Authentication** → **Settings** tab → **Authorized domains** → **Add domain**, twice:
+- `sce-platform.web.app`
+- `sce-platform.firebaseapp.com`
+
+Why: Studio runs inside the private platform (`sce-platform.web.app`) and signs in to the website project to publish. Your API key change allows the requests; this allows the sign-in itself. Nothing becomes public, and only accounts listed as publishers (set later, in the console only) can write to the website.
+
+Do **not** add business origins to the demo project. The demo never talks to the business or website projects, and that isolation is deliberate (the demo build contains neither configuration; checked automatically on every deploy).
+
+**2. Invite yourself as the demo owner (console).**
+https://console.firebase.google.com → **sce-demo-2026** → **Firestore Database** → **Start collection** (or open `invitations` if it exists):
+- Collection ID: `invitations`
+- Document ID: the Google account email you will use, **all lowercase** (suggested: southerncrownplatform@gmail.com, so the demo is not tied to a personal account)
+- Fields:
+  - `role` (string) = `owner`
+  - `permissions` (array) = leave empty
+  - `status` (string) = `pending`
+- Save.
+
+**3. Try the demo on your Android phone (after Claude says the demo is deployed).**
+1. Open https://sce-demo-2026.web.app in Chrome and choose **Continue with Google** with the invited account.
+2. Tap **Accept invitation**, then **Get started**.
+3. Go to **More** → **Add sample data**. It takes about half a minute. Everything it adds is fictional.
+4. Optional: Chrome menu → **Add to Home screen** to install it like an app.
+5. Tell Claude: signed in yes/no, sample data yes/no, and anything that looked wrong (a screenshot is fine; sample data contains no real information).
+
 ## What to send Claude when you finish
 - Part A: "all match", or what differed.
 - Part B: the output of B11 for each project.
 - Part C: "keys restricted".
 - Part D: "markers set".
 - Part E: green or red for each of the three runs.
+- Assignment 3: "domains added", "demo invite created", then the result of trying the demo.
