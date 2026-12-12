@@ -133,3 +133,26 @@ The Firebase APIs are reachable from this environment.
 - **Demo** builds have no website configuration and no publish code path.
 - **Offline and trusted devices:** see D37.
 - **Rules testing** covers direct SDK access with malformed, oversized, wrongly-typed, unauthorized and replayed writes, not just UI flows.
+
+## 12. Design system (approved Dec 12, 2026)
+The approved previews in `design/previews/` are the design system reference. There is no further mockup round; adjustments happen in the working app.
+
+**Dashboard**
+- Keep the navy, cream, green and gold balance and the current hierarchy.
+- A **Complete** action on every scheduled lesson row (one tap opens the settlement preview, a second tap confirms).
+- Every alert and client name links to the record or action.
+- Time-sensitive greeting: morning before 12:00, afternoon before 17:00, evening after.
+- Fixed bottom navigation: Today · Clients · + · Horses · Money · More.
+
+**Invoice**
+- The box is titled "Remaining Lesson Credits", with an "as of" date.
+- Each line keeps its original service date, including earlier unpaid charges.
+- Payment instructions show **only confirmed methods**; unconfirmed ones are never printed.
+- Download, print, and native share (Web Share API with a PDF file, falling back to download).
+
+**Website**
+- The layout is the foundation. Final visual approval comes after real photos and logo assets arrive.
+- Tone: warm, personal and equestrian, not corporate.
+- Board availability can be edited or removed entirely.
+- Every page, section and service has a Settings toggle.
+- Placeholders stay clearly marked until real content is approved.
