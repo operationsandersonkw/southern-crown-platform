@@ -19,6 +19,7 @@ const money = () => import('./screens/Money');
 const boarding = () => import('./screens/Boarding');
 const care = () => import('./screens/Care');
 const settings = () => import('./screens/Settings');
+const studio = () => import('./screens/Studio');
 const Lessons = lazyNamed(lessons, 'Lessons'), LessonForm = lazyNamed(lessons, 'LessonForm');
 const Clients = lazyNamed(clients, 'Clients'), ClientForm = lazyNamed(clients, 'ClientForm');
 const ClientDetail = lazyNamed(() => import('./screens/ClientDetail'), 'ClientDetail');
@@ -27,6 +28,7 @@ const Money = lazyNamed(money, 'Money'), InvoiceView = lazyNamed(money, 'Invoice
 const Boarding = lazyNamed(boarding, 'Boarding'), BoardBatch = lazyNamed(boarding, 'BoardBatch');
 const More = lazyNamed(() => import('./screens/More'), 'More');
 const Care = lazyNamed(care, 'Care'), CareDetail = lazyNamed(care, 'CareDetail'), CareForm = lazyNamed(care, 'CareForm');
+const StudioHome = lazyNamed(studio, 'StudioHome'), StudioPage = lazyNamed(studio, 'StudioPage'), StudioPreview = lazyNamed(studio, 'StudioPreview');
 const SettingsHome = lazyNamed(settings, 'SettingsHome'), Services = lazyNamed(settings, 'Services'), SettingsSection = lazyNamed(settings, 'SettingsSection');
 // Warm the main tabs in the background once the app is idle (no wait when tapped).
 const prefetch = () => { void lessons(); void clients(); void money(); void import('./screens/More'); void import('./screens/ClientDetail'); };
@@ -71,6 +73,10 @@ function Main() {
           <Route path="care/:id" element={<CareDetail />} />
           <Route path="care/:id/edit" element={<CareForm />} />
           <Route path="more" element={<More />} />
+          <Route path="studio" element={<StudioHome />} />
+          <Route path="studio/page/:pageId" element={<StudioPage />} />
+          <Route path="studio/preview" element={<StudioPreview />} />
+          <Route path="studio/preview/:pageId" element={<StudioPreview />} />
           <Route path="settings" element={<SettingsHome />} />
           <Route path="settings/services" element={<Services />} />
           <Route path="settings/:section" element={<SettingsSection />} />

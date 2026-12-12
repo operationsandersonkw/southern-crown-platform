@@ -34,3 +34,8 @@
 - Free-tier daily limits are shared by all visitors: about 20,000 writes per day, which is roughly 60–70 new demos a day. Past that, new demos fail with a clear message until the quota resets at midnight Pacific time. This costs nothing.
 - If sample loading is interrupted partway, Try again finishes the settings, but the sample data may be incomplete. Start over gives a complete fresh demo.
 - Until Anonymous sign-in is enabled in the demo project, visitors appear in Firebase Authentication as `v-…@visitor.invalid` accounts. Start over deletes them; the cleanup removes the rest.
+
+## Website Studio (Dec 12, stage 1)
+- Photos, announcements and testimonials come in the next stages, so sections show neutral photo frames for now.
+- One editor at a time per page: saving detects a change made on another device and keeps your edits, but does not merge them.
+- On a computer-sized preview, the large headline section is not yet edge to edge (polish item).

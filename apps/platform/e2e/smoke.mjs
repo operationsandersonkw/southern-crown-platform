@@ -266,6 +266,39 @@ try {
   await page.getByRole('button', { name: 'Add sample data' }).click();
   await page.getByText('Sample data can only be added to an empty demo.').waitFor();
 
+  S('Website Studio: suggested pages, edit, save, preview (nothing published)');
+  await page.goto('http://127.0.0.1:5173/more');
+  await page.getByRole('link', { name: 'Website Studio' }).click();
+  await page.getByText('not published', { exact: false }).first().waitFor();
+  await page.getByRole('button', { name: 'Create suggested pages' }).click();
+  for (const p of ['Home', 'About', 'Riding Program', 'Boarding', 'Experiences', 'Contact']) await page.getByRole('link', { name: new RegExp(`^${p}`) }).waitFor();
+  await shot('30-studio-pages');
+  await page.getByRole('link', { name: /^Home/ }).click();
+  await page.getByRole('button', { name: /Building confident riders/ }).click();
+  const heading = page.getByLabel('Heading', { exact: true });
+  await heading.fill('Building confident riders. Developing exceptional partnerships!');
+  await page.getByLabel('Button link').fill('javascript:alert(1)');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await page.getByText('Fix the items listed below before saving.').waitFor();
+  await page.getByLabel('Button link').fill('/contact');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await page.getByText('Saved. Still private: nothing is published.').waitFor();
+  await shot('31-studio-home-editor');
+  await page.reload();
+  await page.getByRole('button', { name: /exceptional partnerships!/ }).waitFor();
+  await page.getByRole('link', { name: 'Preview' }).click();
+  const site = page.locator('.sx-site');
+  await site.getByRole('heading', { name: /exceptional partnerships!/ }).waitFor();
+  await site.getByText('Welcome to Southern Crown').waitFor();            // placeholder visible in private preview
+  await site.getByText('Placeholder: not published').first().waitFor();
+  await shot('32-studio-preview-phone');
+  await page.getByRole('radio', { name: 'Computer' }).click();
+  await shot('33-studio-preview-desktop');
+  await page.getByLabel('Show private and placeholder sections').uncheck();
+  await site.getByText('Nothing on this page is visible to the public yet.').waitFor();   // Home page itself is still Private
+  if (await site.getByText('Welcome to Southern Crown').count()) throw new Error('Placeholder shown in public view');
+  if (await site.getByRole('button', { name: 'Experiences' }).count()) throw new Error('Disabled page in public menu');
+
   S('one-tap visitor demo: no account, isolated sandbox');
   const openVisitor = async (tag) => {
     const vctx = await browser.newContext({ ...devices['Pixel 7'] });

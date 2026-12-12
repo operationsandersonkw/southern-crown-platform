@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { isTrustedDevice, setTrustedDevice, signOutAndClear } from '../lib/firebase';
-import { useProfile } from '../lib/auth';
+import { can, useProfile } from '../lib/auth';
 import { useModules } from '../lib/modules';
 import { ENV } from '../lib/env';
 import { Card, Page } from '../ui/kit';
@@ -12,7 +12,7 @@ export function More() {
   const [trusted, setTrusted] = useState(isTrustedDevice());
   const items: [string, string, boolean][] = [
     ['/horses', 'Horses', true], ['/care', 'Horse care (farrier, vet, dental)', on('care')], ['/boarding', 'Boarding', on('boarding')], ['/boarding/batch', 'Monthly board billing', on('boarding')],
-    ['/money/expense', 'Record an expense', on('expenses')], ['/settings', 'Settings', me.role === 'owner'], ['/settings/services', 'Services & modules', me.role === 'owner'],
+    ['/money/expense', 'Record an expense', on('expenses')], ['/studio', 'Website Studio', on('website') && can(me, 'website')], ['/settings', 'Settings', me.role === 'owner'], ['/settings/services', 'Services & modules', me.role === 'owner'],
   ];
   return (
     <Page title="More">

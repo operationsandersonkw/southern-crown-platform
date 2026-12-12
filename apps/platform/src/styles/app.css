@@ -119,3 +119,17 @@ a { color: var(--sce-secondary); }
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--sce-line); border-top-color: var(--sce-gold); border-radius: 50%; vertical-align: -2px; animation: sce-spin .8s linear infinite; }
 @keyframes sce-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+/* Website Studio */
+.list li.studio-section { display: block; }
+.studio-section .row { display: flex; align-items: center; gap: 6px; }
+.linkish-row { background: none; border: 0; padding: 8px 0; text-align: left; font: inherit; color: inherit; cursor: pointer; min-height: var(--sce-touch); }
+.studio-editor { border-left: 3px solid var(--sce-gold); padding: 6px 0 10px 12px; margin: 4px 0 10px; }
+.studio-items { border: 1px solid var(--sce-line); border-radius: var(--sce-radius); padding: 8px 10px; margin: 8px 0; }
+.studio-item { border-bottom: 1px dashed var(--sce-line); padding-bottom: 8px; margin-bottom: 8px; }
+.studio-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 6px; }
+.studio-frame-wrap { overflow-x: auto; margin: 0 -8px 90px; padding: 0 8px; }
+.studio-frame { border: 1px solid var(--sce-line); box-shadow: var(--sce-shadow); background: var(--sce-cream); }
+.studio-phone { border-radius: 18px; overflow: hidden; margin: 0 auto; }
+.savebar { padding: 10px 0 24px; border-top: 1px solid var(--sce-line); margin-top: 8px; }
+.text-bad { color: var(--sce-danger); }
