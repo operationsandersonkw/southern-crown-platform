@@ -1,6 +1,6 @@
 import { businessConfig, demoConfig, type FirebaseWebConfig } from '@sce/config';
 
-declare const __SCE_ENV__: string;
+// __SCE_ENV__ is declared in src/types/env.d.ts and replaced at build time.
 export type AppEnv = 'business' | 'demo' | 'emulator';
 if (!['business', 'demo', 'emulator'].includes(__SCE_ENV__)) throw new Error('No Firebase environment selected');
 export const ENV = __SCE_ENV__ as AppEnv;

@@ -231,6 +231,35 @@ try {
   await page.getByText('Balances owed').waitFor();
   await shot('10-today-end');
 
+  S('demo sample data on a fresh database: balances match the engine');
+  await page.goto('http://127.0.0.1:5173/more');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await seedEmulator();
+  await page.goto('http://127.0.0.1:5173/');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Accept invitation' }).click();
+  await page.getByRole('button', { name: 'Get started' }).click();
+  await page.getByText(/Good (morning|afternoon|evening), Esther/).waitFor();
+  await page.goto('http://127.0.0.1:5173/more');
+  await page.getByRole('button', { name: 'Add sample data' }).click();
+  await page.getByText('Sample data added.').waitFor({ timeout: 90000 });
+  await nav('Clients');
+  const expectBalance = async (name, amount) => page.getByRole('link', { name: new RegExp(name) }).filter({ hasText: amount }).waitFor({ timeout: 10000 });
+  await expectBalance('Grace Bennett', '$75.00');          // $150 of lessons, $75 paid
+  await expectBalance('Sophie Delgado', '$890.00');        // $750 board − $20 horse-use + $160 farrier
+  await expectBalance('Caroline Hayes', '$800.00');        // $750 board + $50 farrier
+  await page.getByRole('link', { name: /The Whitfield Family/ }).click();
+  await page.locator('.stat dd', { hasText: /^6$/ }).waitFor();   // 8-lesson package, 2 used
+  await nav('Today');
+  await page.getByText('Lily Whitfield on Pepper').waitFor();
+  await page.getByText(/1 past lesson/).waitFor();
+  await shot('11-demo-today');
+  await page.goto('http://127.0.0.1:5173/more');
+  await page.getByRole('button', { name: 'Add sample data' }).click();
+  await page.getByText('Sample data can only be added to an empty demo.').waitFor();
+
   console.log(errors.length ? `\nConsole errors:\n${errors.join('\n')}` : '\nNo console errors.');
   console.log('E2E PASSED');
   process.exitCode = errors.length ? 1 : 0;

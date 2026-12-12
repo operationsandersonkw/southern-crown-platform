@@ -1,0 +1,71 @@
+# Deploys Firestore security rules/indexes and/or the app's static files (Firebase Hosting, free tier).
+# Manual only, from main only. Keyless: Workload Identity Federation (D26 Option A, D42).
+# Each Firebase project trusts ONLY this repository's main branch (deploy/setup-wif.sh).
+# Nothing is deployed unless a project is explicitly chosen; "(choose)" refuses (D41).
+name: Deploy
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which Firebase project
+        required: true
+        type: choice
+        options: ['(choose)', demo, business, website]
+      what:
+        description: What to deploy
+        required: true
+        type: choice
+        options: ['(choose)', rules, app, rules-and-app]
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: deploy-${{ inputs.target }}
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Select project
+        id: sel
+        run: |
+          case "${{ inputs.target }}" in
+            demo)     echo "project=sce-demo-2026" >> "$GITHUB_OUTPUT"; echo "num=305091155527" >> "$GITHUB_OUTPUT"; echo "config=firebase.json" >> "$GITHUB_OUTPUT";;
+            business) echo "project=sce-platform" >> "$GITHUB_OUTPUT"; echo "num=1027314633043" >> "$GITHUB_OUTPUT"; echo "config=firebase.json" >> "$GITHUB_OUTPUT";;
+            website)  echo "project=southern-crown-equestrian" >> "$GITHUB_OUTPUT"; echo "num=525952239413" >> "$GITHUB_OUTPUT"; echo "config=firebase.website.json" >> "$GITHUB_OUTPUT";;
+            *) echo "::error::No Firebase environment selected. Deployment refused."; exit 1;;
+          esac
+          case "${{ inputs.what }}" in
+            rules) echo "only=firestore:rules,firestore:indexes" >> "$GITHUB_OUTPUT";;
+            app) echo "only=hosting" >> "$GITHUB_OUTPUT";;
+            rules-and-app) echo "only=firestore:rules,firestore:indexes,hosting" >> "$GITHUB_OUTPUT";;
+            *) echo "::error::Choose what to deploy. Deployment refused."; exit 1;;
+          esac
+          if [ "${{ inputs.target }}" = website ] && [ "${{ inputs.what }}" != rules ]; then
+            echo "::error::The public website app is not deployable yet: it stays unpublished until Esther approves it."; exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      # Never deploy anything that has not passed its tests.
+      - run: npm run typecheck && npm run test:unit
+      - run: npm run test:rules
+      - name: Build the app for this project only
+        if: contains(steps.sel.outputs.only, 'hosting')
+        run: npm run build:${{ inputs.target }} -w @sce/platform
+      - name: Environment isolation check (the bundle may name only its own project)
+        if: contains(steps.sel.outputs.only, 'hosting')
+        run: node deploy/check-bundle.mjs ${{ inputs.target }}
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/${{ steps.sel.outputs.num }}/locations/global/workloadIdentityPools/github/providers/github
+          service_account: deployer@${{ steps.sel.outputs.project }}.iam.gserviceaccount.com
+      - name: Refuse anything but an explicit project
+        run: test -n "${{ steps.sel.outputs.project }}" || { echo "::error::No project"; exit 1; }
+      - run: npx firebase deploy --non-interactive --config ${{ steps.sel.outputs.config }} --project ${{ steps.sel.outputs.project }} --only ${{ steps.sel.outputs.only }}
+      - name: Live checks (served app, headers, database closed to the public)
+        run: node deploy/live-check.mjs ${{ inputs.target }} ${{ inputs.what }}

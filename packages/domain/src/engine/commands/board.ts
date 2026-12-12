@@ -78,6 +78,8 @@ export async function runBoardForAccount(ctx: Ctx, input: BoardRunInput): Promis
   b.update({ path: P.invoice(invId), id: invId, data: {}, rev: 0 }, { totalCents: invTotal });
 
   const supplemental = run?.data.status === 'finalized';
+  // The month record shows the batch as in progress (Today, batch screen) from the first account on.
+  if (!run) b.create(`boardRuns/${input.month}`, { status: 'open', convention: { serviceMonth: 'current', prorationEnabled: s.prorationEnabled, dueRule: 'lastDayOfMonth' } });
   const progressPath = `boardRuns/${input.month}/accounts/${input.accountId}`;
   const progress = await b.get<{ invoiceIds: string[]; chargeIds: string[] }>(progressPath);
   if (progress) b.update(progress, { invoiceIds: [...progress.data.invoiceIds, invId], chargeIds: [...progress.data.chargeIds, ...newCharges], supplemental: true });

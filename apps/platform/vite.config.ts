@@ -31,6 +31,8 @@ export default defineConfig(({ mode }) => {
           // App shell only. Business data is never cached by the service worker (D37).
           globPatterns: ['**/*.{js,css,html,woff2,png,svg}'],
           navigateFallback: '/index.html',
+          // Firebase reserved URLs (sign-in handler, init.json) must always reach the network.
+          navigateFallbackDenylist: [/^\/__\//],
           runtimeCaching: [],
         },
       }),
