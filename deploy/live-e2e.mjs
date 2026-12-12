@@ -30,8 +30,8 @@ for (const [name, engine, device] of runs) {
     await page.getByRole('link', { name: /Sophie Delgado/ }).filter({ hasText: '$890.00' }).waitFor({ timeout: 20000 });
     t.clientsMs = Date.now() - t0;
     t0 = Date.now();
-    await page.reload();
-    await page.getByText('Lily Whitfield on Pepper').waitFor({ timeout: 30000 });
+    await page.reload();   // still on Clients: the same private demo comes back
+    await page.getByRole('link', { name: /Grace Bennett/ }).filter({ hasText: '$75.00' }).waitFor({ timeout: 30000 });
     t.reloadMs = Date.now() - t0;
     // Clean up: Start over deletes this visitor's sign-in and opens a fresh demo.
     await page.locator('nav.tabbar').getByRole('link', { name: 'More' }).click();
