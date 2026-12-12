@@ -64,3 +64,29 @@ export function invoiceTotals(inv: Invoice): { charges: number; credits: number;
   const credits = lines.filter((l) => l.amountCents < 0).reduce((s, l) => s + l.amountCents, 0);
   return { charges, credits, total: inv.totalCents, paid: inv.paidCents, credited: inv.creditedCents, outstanding: inv.totalCents - inv.paidCents - inv.creditedCents };
 }
+
+export interface StatementEntry { date: Day; kind: 'charge' | 'payment' | 'refund' | 'credit'; description: string; amountCents: number; balanceCents: number; ref: string }
+export interface Statement { from: Day; to: Day; openingCents: number; chargesCents: number; paymentsCents: number; refundsCents: number; creditsCents: number; closingCents: number; entries: StatementEntry[] }
+
+/**
+ * Account statement for a date range (§19): opening balance, every charge, payment,
+ * refund and credit in the range with a running balance, and the closing balance.
+ * Uses the same identity as accountPosition: balance = charges − receipts + refunds − credit memos,
+ * so a statement through today always ends at the account's balance due.
+ * Charges that were removed (void) never were owed and do not appear.
+ */
+export function accountStatement(accountId: string, from: Day, to: Day, r: { charges: (Charge & { id?: string })[]; payments: (Payment & { id?: string })[]; memos: (CreditMemo & { id?: string })[] }): Statement {
+  const all: Omit<StatementEntry, 'balanceCents'>[] = [];
+  for (const c of r.charges) if (c.accountId === accountId && c.status !== 'void') all.push({ date: c.date, kind: 'charge', description: c.category === 'opening' ? `Opening balance${c.description ? `: ${c.description}` : ''}` : c.description, amountCents: c.amountCents, ref: c.id ?? '' });
+  for (const p of r.payments) if (p.accountId === accountId) all.push(p.type === 'receipt'
+    ? { date: p.date, kind: 'payment', description: `Payment received (${p.method}${p.reference ? `, ${p.reference}` : ''})`, amountCents: -p.amountCents, ref: p.id ?? '' }
+    : { date: p.date, kind: 'refund', description: `Refund (${p.method}${p.reference ? `: ${p.reference}` : ''})`, amountCents: p.amountCents, ref: p.id ?? '' });
+  for (const m of r.memos) if (m.accountId === accountId) all.push({ date: m.date, kind: 'credit', description: `Credit: ${m.note || m.reason}`, amountCents: -m.amountCents, ref: m.id ?? '' });
+  const order = { charge: 0, credit: 1, payment: 2, refund: 3 } as const;
+  all.sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind] || a.ref.localeCompare(b.ref));
+  const openingCents = all.filter((e) => e.date < from).reduce((s, e) => s + e.amountCents, 0);
+  let bal = openingCents;
+  const entries = all.filter((e) => e.date >= from && e.date <= to).map((e) => ({ ...e, balanceCents: (bal += e.amountCents) }));
+  const sum = (k: StatementEntry['kind']) => entries.filter((e) => e.kind === k).reduce((s, e) => s + e.amountCents, 0);
+  return { from, to, openingCents, chargesCents: sum('charge'), paymentsCents: 0 - sum('payment'), refundsCents: sum('refund'), creditsCents: 0 - sum('credit'), closingCents: bal, entries };
+}

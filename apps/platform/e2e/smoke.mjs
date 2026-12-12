@@ -2,7 +2,7 @@
 // Run from the repo root:  npm run test:e2e
 // Uses a Pixel 7 profile; screenshots go to apps/platform/e2e/shots/.
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 // Use the preinstalled Playwright (matching its bundled browser) if the project has none.
@@ -142,6 +142,10 @@ try {
   await page.getByRole('heading', { name: /SCE-\d{4}-0001/ }).waitFor();
   await page.getByText(/Remaining Lesson Credits: 2 as of/).waitFor();
   await shot('07-invoice');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download PDF' }).click()]);
+  await dl.saveAs(`${SHOTS}/invoice.pdf`);
+  const pdfHead = readFileSync(`${SHOTS}/invoice.pdf`).subarray(0, 5).toString();
+  if (pdfHead !== '%PDF-' || dl.suggestedFilename() !== `${await page.getByRole('heading', { level: 1 }).innerText()}.pdf`) throw new Error(`Bad invoice PDF: ${pdfHead} ${dl.suggestedFilename()}`);
 
   S('partial payment ($100 of $240)');
   await page.getByRole('link', { name: 'Record payment' }).click();
@@ -151,6 +155,15 @@ try {
   await confirmPreview('$100.00');
   await page.locator('.stat').getByText('$140.00').waitFor();
   await page.getByText('partial').waitFor();
+
+  S('statement: closing balance matches the account, PDF downloads');
+  await page.getByRole('button', { name: 'Statement', exact: true }).click();
+  const stmt = page.getByRole('dialog', { name: 'Statement' });
+  await stmt.getByLabel('Statement summary').getByText('$140.00').waitFor();
+  const [sdl] = await Promise.all([page.waitForEvent('download'), stmt.getByRole('button', { name: 'Download PDF' }).click()]);
+  await sdl.saveAs(`${SHOTS}/statement.pdf`);
+  if (readFileSync(`${SHOTS}/statement.pdf`).subarray(0, 5).toString() !== '%PDF-') throw new Error('Bad statement PDF');
+  await stmt.getByRole('button', { name: 'Cancel' }).click();
 
   S('board assignment and monthly batch with horse-use credit applied');
   await page.goto('http://127.0.0.1:5173/boarding');

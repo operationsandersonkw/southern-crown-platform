@@ -6,6 +6,7 @@ import {
   recordExpense, todayInBusinessTz, voidInvoice, type Charge, type Invoice,
 } from '@sce/domain';
 import { useCol, useDocData } from '../lib/data';
+import { download, pdfDate, renderPdf, shareOrDownload, type PdfDoc } from '../lib/pdf';
 import { useCommand } from '../lib/commands';
 import { useAccounts } from '../lib/lookups';
 import { Badge, Card, Empty, Field, Money as M, Page, prettyDate, Segmented, Select, TextArea } from '../ui/kit';
@@ -63,6 +64,7 @@ export function InvoiceView() {
   const invoicing = useDocData<{ paymentInstructions?: string; footer?: string; paymentMethods?: { name: string; enabled: boolean }[] }>('settings/invoicing');
   const draftCharges = useCol<Charge>('charges', [where('invoiceId', '==', id)], id);
   const { run } = useCommand();
+  const [pdfBusy, setPdfBusy] = useState(false);
   if (!inv.data) return <Page title="Invoice" back="/money"><Empty>{inv.loading ? 'Loading…' : 'Not found.'}</Empty></Page>;
   const i = inv.data;
   const st = invoiceStatus(i, today);
@@ -76,6 +78,35 @@ export function InvoiceView() {
       billTo: accounts.byId[i.accountId]?.billingContact?.name ?? accounts.byId[i.accountId]?.name ?? '',
     },
   });
+  const makePdf = async (how: 'share' | 'download') => {
+    setPdfBusy(true);
+    try {
+      const snap = (i.status === 'finalized' ? i.snapshot ?? {} : {}) as Record<string, unknown>;
+      const live: Record<string, unknown> = business.data ?? {};
+      const str = (k: string) => String(snap[k] ?? live[k] ?? '');
+      const acct = accounts.byId[i.accountId];
+      const doc: PdfDoc = {
+        kind: 'Invoice', title: i.number ? `Invoice ${i.number}` : 'Draft invoice', watermark: i.status === 'draft' ? 'DRAFT' : undefined,
+        business: { name: String(snap.businessName ?? live.displayName ?? 'Southern Crown Equestrian'), lines: [str('city'), str('phone'), str('email')] },
+        billTo: [String(snap.billTo ?? acct?.billingContact?.name ?? acct?.name ?? '')],
+        meta: [['Issued', pdfDate(i.issueDate)], ['Due', pdfDate(i.dueDate)], ...(i.servicePeriod ? [['Service', `${pdfDate(i.servicePeriod.from)} – ${pdfDate(i.servicePeriod.to)}`] as [string, string]] : [])],
+        rows: lines.map((l) => ({ date: l.date, description: l.description, amountCents: l.amountCents })),
+        totals: i.status === 'finalized'
+          ? [['Total', i.totalCents], ['Paid', t.paid], ...(t.credited ? [['Credits applied', t.credited] as [string, number]] : []), ['Balance due', t.outstanding, true]]
+          : [['Total', i.totalCents, true]],
+        notes: [
+          i.status === 'finalized' ? `Payments and balance as of ${pdfDate(today)}.` : '',
+          snap.remainingLessonCredits != null ? `Remaining Lesson Credits: ${String(snap.remainingLessonCredits)} as of ${pdfDate(String(snap.creditsAsOf))}` : '',
+          String(snap.paymentInstructions ?? invoicing.data?.paymentInstructions ?? ''),
+          (() => { const m = (snap.acceptedMethods as string[] | undefined) ?? (invoicing.data?.paymentMethods ?? []).filter((x) => x.enabled).map((x) => x.name); return m.length ? `Accepted: ${m.join(', ')}` : ''; })(),
+          String(snap.footer ?? invoicing.data?.footer ?? ''),
+        ],
+      };
+      const blob = await renderPdf(doc);
+      const name = `${i.number ?? 'draft-invoice'}.pdf`;
+      if (how === 'share') await shareOrDownload(blob, name, doc.title); else download(blob, name);
+    } finally { setPdfBusy(false); }
+  };
   return (
     <Page title={i.number ?? 'Draft invoice'} back="/money">
       <Card>
@@ -94,7 +125,15 @@ export function InvoiceView() {
         {i.status === 'finalized' && <Link className="btn btn-primary" to={`/clients/${i.accountId}?action=payment`}>Record payment</Link>}
         {i.status === 'finalized' && i.paidCents === 0 && i.creditedCents === 0 && <button className="btn btn-danger" onClick={() => { const r = prompt('Why void this invoice? Its charges return to "not invoiced" and the number is not reused.'); if (r?.trim()) void run('Void invoice', voidInvoice, { invoiceId: id, reason: r }); }}>Void</button>}
       </div>
-      {i.status === 'finalized' && <p className="hint">PDF download, print and share arrive in the next build.</p>}
+      {i.status !== 'void' && (
+        <Card title="Send or save">
+          <div className="actions" style={{ marginTop: 0 }}>
+            <button className="btn btn-navy" disabled={pdfBusy} onClick={() => makePdf('share')}>Share PDF</button>
+            <button className="btn btn-quiet" disabled={pdfBusy} onClick={() => makePdf('download')}>Download PDF</button>
+          </div>
+          <p className="hint">{i.status === 'draft' ? 'A draft PDF is marked DRAFT. Finalize before sending.' : 'Share opens your phone\u2019s share sheet (text, email, Drive). Nothing is sent by the app itself.'}</p>
+        </Card>
+      )}
     </Page>
   );
 }

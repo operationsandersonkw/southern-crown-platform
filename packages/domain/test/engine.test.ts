@@ -7,7 +7,7 @@ import {
   runBoardForAccount, correctBoardCharge, setBoardRunStatus,
   recordCharges, recordExpense, reverseExpense, adjustHorseUseCredit, recordOpeningBalance,
   saveCareVisit, billCareVisit, recordCareActuals, payCareProvider, reconcileCareVisit, type CareVisit,
-  accountPosition, cashSummary, chargesByCategory,
+  accountPosition, accountStatement, cashSummary, chargesByCategory,
   type Charge, type Invoice, type Payment, type CreditMemo, type CreditLot, type BoardCredit, type Allocation,
 } from '../src';
 
@@ -545,6 +545,33 @@ describe('care visits (C1–C6)', () => {
     await run(billCareVisit, { visitId: 'v1' });
     await expect(visit([{ key: 'l0', horseId: 'h1', service: 'Trim', billTo: 'farm', estimateCents: 5000 }])).rejects.toThrow(/already billed/);
     await expect(run(saveCareVisit, { visitId: 'v1', date: '2027-01-21', providerName: 'Smith Farrier', categoryId: 'care_farrier', lines: [{ key: 'l0', horseId: 'h1', service: 'Trim', billTo: 'owner', accountId: 'acc2', estimateCents: 5000 }] })).rejects.toThrow(/date cannot change/);
+  });
+});
+
+describe('statements (§19)', () => {
+  it('opening + period activity = closing, and a statement through today ends at the balance due', async () => {
+    await run(recordOpeningBalance, { accountId: 'acc1', day: '2027-01-01', owedCents: 5000, lessonCredits: 0 });
+    lesson('L1', '2027-01-05'); lesson('L2', '2027-01-12'); lesson('L3', '2027-02-02');
+    await run(completeLesson, { lessonId: 'L1' }); await run(completeLesson, { lessonId: 'L2' });
+    const inv = await invoiceAll('acc1');
+    await run(recordPackagePurchase, { accountId: 'acc1', packageId: 'pkg4', day: '2027-01-20', cover: { mode: 'retro' } });   // memo for two lessons
+    await run(recordPayment, { accountId: 'acc1', day: '2027-01-25', amountCents: 5000, method: 'check', allocations: [{ invoiceId: inv, amountCents: 5000 }] });
+    await run(completeLesson, { lessonId: 'L3' }, '2027-02-05');
+    await run(recordCharges, { accountId: 'acc1', day: '2027-02-08', sourceType: 'custom', sourceId: 'show1', lines: [{ key: 'l0', description: 'Show fees', category: 'shows', qty: 1, unitCents: 3000 }] }, '2027-02-08');
+    const p = await run(recordPayment, { accountId: 'acc1', day: '2027-02-10', amountCents: 4000, method: 'cash', allocations: [] }, '2027-02-10');
+    await run(refundPayment, { paymentId: p.writes.find((w) => w.path.startsWith('payments/'))!.path.split('/')[1]!, amountCents: 500, day: '2027-02-11', method: 'cash', reason: 'Overpaid' }, '2027-02-11');
+    const data = { charges: store.all<Charge & { id: string }>('charges'), payments: store.all<Payment & { id: string }>('payments'), memos: store.all<CreditMemo & { id: string }>('creditMemos') };
+    const jan = accountStatement('acc1', '2027-01-01', '2027-01-31', data);
+    const feb = accountStatement('acc1', '2027-02-01', '2027-02-28', data);
+    expect(jan.openingCents).toBe(0);
+    expect(jan.entries[0]!.description).toMatch(/^Opening balance/);
+    expect(jan.openingCents + jan.chargesCents - jan.paymentsCents + jan.refundsCents - jan.creditsCents).toBe(jan.closingCents);
+    expect(feb.openingCents).toBe(jan.closingCents);
+    expect(feb.closingCents).toBe(position('acc1').balanceDueCents);
+    expect(jan.creditsCents).toBe(15000);
+    expect(feb.entries.map((e) => e.kind)).toEqual(['charge', 'payment', 'refund']);
+    expect(feb.entries.at(-1)!.balanceCents).toBe(feb.closingCents);
+    expect(accountStatement('acc1', '2027-01-01', '2027-12-31', data).closingCents).toBe(position('acc1').balanceDueCents);
   });
 });
 

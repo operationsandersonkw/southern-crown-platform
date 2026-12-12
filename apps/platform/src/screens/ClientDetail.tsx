@@ -13,8 +13,9 @@ import { useModules } from '../lib/modules';
 import { balanceDue, useCatalog, useHorses, useRiders, type Account, type LessonDoc, type Summary } from '../lib/lookups';
 import { Badge, Card, Empty, Field, Money, Page, prettyDate, Segmented, Select } from '../ui/kit';
 import { FormSheet } from '../ui/FormSheet';
+import { StatementSheet } from './Statement';
 
-type SheetKind = null | 'package' | 'trade' | 'payment' | 'opening' | 'rider';
+type SheetKind = null | 'package' | 'trade' | 'payment' | 'opening' | 'rider' | 'statement';
 
 export function ClientDetail() {
   const { id = '' } = useParams();
@@ -62,6 +63,7 @@ export function ClientDetail() {
           {on('lessons') && <button className="btn btn-quiet btn-sm" onClick={() => setSheet('trade')}>Trade credit</button>}
           <Link className="btn btn-quiet btn-sm" to={`/lessons/new`}>Lesson</Link>
           <button className="btn btn-quiet btn-sm" onClick={() => setSheet('opening')}>Opening balance</button>
+          {on('invoices') && <button className="btn btn-quiet btn-sm" onClick={() => setSheet('statement')}>Statement</button>}
         </div>
       </Card>
 
@@ -106,6 +108,7 @@ export function ClientDetail() {
       {sheet === 'trade' && <TradeSheet accountId={id} riders={riders.data} onClose={() => setSheet(null)} />}
       {sheet === 'payment' && <PaymentSheet accountId={id} invoices={openInvoices} onClose={() => setSheet(null)} />}
       {sheet === 'opening' && <OpeningSheet accountId={id} onClose={() => setSheet(null)} />}
+      {sheet === 'statement' && <StatementSheet accountId={id} account={a} summary={s} charges={charges.data} payments={payments.data} invoices={invoices.data} onClose={() => setSheet(null)} />}
       {sheet === 'rider' && <RiderSheet accountId={id} uid={me.uid} onClose={() => setSheet(null)} />}
     </Page>
   );
