@@ -23,11 +23,14 @@ async function seed(extra = async () => {}) {
     await setDoc(doc(db, 'lessons', 'l1'), { accountId: 'a1', status: 'scheduled' });
     await setDoc(doc(db, 'creditLots', 'lot1'), { accountId: 'a1', units: 8, remainingUnits: 8, rev: 0, commandId: 'seed' });
     await setDoc(doc(db, 'payments', 'p1'), { accountId: 'a1', type: 'receipt', amountCents: 75000, unallocatedCents: 75000, rev: 0, commandId: 'seed' });
-    await setDoc(doc(db, 'invoices', 'inv1'), { accountId: 'a1', status: 'finalized', totalCents: 75000, paidCents: 0, rev: 0, lines: [{ d: 'Board', c: 75000 }], commandId: 'seed' });
+    await setDoc(doc(db, 'invoices', 'inv1'), { accountId: 'a1', status: 'finalized', totalCents: 75000, paidCents: 0, creditedCents: 0, rev: 0, lines: [{ d: 'Board', c: 75000 }], commandId: 'seed' });
     await setDoc(doc(db, 'siteMedia', 'img1'), { permission: 'unknown', parentConsent: 'unknown', containsMinors: true, isPlaceholder: false, approvedByOwner: false });
     await extra(db);
   });
 }
+
+// Fields every engine update carries (who, when, next revision).
+const stamp = (uid, cid, rev) => ({ commandId: cid, rev, updatedBy: uid, updatedAt: serverTimestamp() });
 
 // A financial write wrapped in a proper command + audit entry, as the engine does it.
 function commandBatch(db, uid, cid, type = 'test') {
@@ -168,9 +171,9 @@ describe('consumable balances (D32)', () => {
   });
   it('credit lot update must advance the revision (stale writers lose)', async () => {
     const db = as(OWNER);
-    const b1 = commandBatch(db, OWNER, 'm2'); b1.update(doc(db, 'creditLots', 'lot1'), { remainingUnits: 7, rev: 1, commandId: 'm2' });
+    const b1 = commandBatch(db, OWNER, 'm2'); b1.update(doc(db, 'creditLots', 'lot1'), { remainingUnits: 7, ...stamp(OWNER, 'm2', 1) });
     await assertSucceeds(b1.commit());
-    const b2 = commandBatch(db, OWNER, 'm3'); b2.update(doc(db, 'creditLots', 'lot1'), { remainingUnits: 7, rev: 1, commandId: 'm3' });
+    const b2 = commandBatch(db, OWNER, 'm3'); b2.update(doc(db, 'creditLots', 'lot1'), { remainingUnits: 7, ...stamp(OWNER, 'm3', 1) });
     await assertFails(b2.commit()); // second writer computed from rev 0: rejected
   });
   it('payment unallocated cannot exceed the payment or go negative', async () => {
@@ -190,8 +193,64 @@ describe('finalized invoices are immutable (D8)', () => {
   });
   it('payment status cache can update with a revision', async () => {
     const db = as(OWNER); const b = commandBatch(db, OWNER, 'f2');
-    b.update(doc(db, 'invoices', 'inv1'), { paidCents: 30000, rev: 1, commandId: 'f2' });
+    b.update(doc(db, 'invoices', 'inv1'), { paidCents: 30000, ...stamp(OWNER, 'f2', 1) });
     await assertSucceeds(b.commit());
+  });
+  it('settlements can never exceed the invoice total', async () => {
+    const db = as(OWNER); const b = commandBatch(db, OWNER, 'f3');
+    b.update(doc(db, 'invoices', 'inv1'), { paidCents: 50000, creditedCents: 30000, ...stamp(OWNER, 'f3', 1) });
+    await assertFails(b.commit());
+  });
+  it('an invoice with payments applied cannot be voided', async () => {
+    const db = as(OWNER);
+    const b1 = commandBatch(db, OWNER, 'f4'); b1.update(doc(db, 'invoices', 'inv1'), { paidCents: 100, ...stamp(OWNER, 'f4', 1) });
+    await assertSucceeds(b1.commit());
+    const b2 = commandBatch(db, OWNER, 'f5'); b2.update(doc(db, 'invoices', 'inv1'), { status: 'void', voidReason: 'x', ...stamp(OWNER, 'f5', 2) });
+    await assertFails(b2.commit());
+  });
+  it('an update without the who/when stamp is rejected', async () => {
+    const db = as(OWNER); const b = commandBatch(db, OWNER, 'f6');
+    b.update(doc(db, 'invoices', 'inv1'), { paidCents: 100, rev: 1, commandId: 'f6' });
+    await assertFails(b.commit());
+  });
+  it('an update cannot claim to be made by another user', async () => {
+    const db = as(OWNER); const b = commandBatch(db, OWNER, 'f7');
+    b.update(doc(db, 'invoices', 'inv1'), { paidCents: 100, ...stamp(STAFFFIN, 'f7', 1) });
+    await assertFails(b.commit());
+  });
+});
+
+describe('charges born on a draft invoice', () => {
+  it('cannot be attached at creation to a finalized invoice or one from another command', async () => {
+    const db = as(OWNER);
+    const b1 = commandBatch(db, OWNER, 'bd1');
+    b1.set(doc(db, 'charges', 'x1'), { accountId: 'a1', amountCents: 100, status: 'invoiced', invoiceId: 'inv1', commandId: 'bd1' });
+    await assertFails(b1.commit());
+    const b2 = commandBatch(db, OWNER, 'bd2');
+    b2.set(doc(db, 'invoices', 'd1'), { accountId: 'a1', status: 'draft', chargeIds: ['x2'], totalCents: 100, commandId: 'bd2' });
+    b2.set(doc(db, 'charges', 'x2'), { accountId: 'a1', amountCents: 100, status: 'invoiced', invoiceId: 'd1', commandId: 'bd2' });
+    await assertSucceeds(b2.commit());
+    const b3 = commandBatch(db, OWNER, 'bd3');
+    b3.set(doc(db, 'charges', 'x3'), { accountId: 'a1', amountCents: 100, status: 'invoiced', invoiceId: 'd1', commandId: 'bd3' });
+    await assertFails(b3.commit());
+  });
+});
+
+describe('credit memos (noncash)', () => {
+  it('unapplied balance cannot exceed the memo, and the amount cannot change', async () => {
+    const db = as(OWNER);
+    const b1 = commandBatch(db, OWNER, 'cm1');
+    b1.set(doc(db, 'creditMemos', 'm1'), { accountId: 'a1', amountCents: 5000, unappliedCents: 6000, reason: 'goodwill', commandId: 'cm1' });
+    await assertFails(b1.commit());
+    const b2 = commandBatch(db, OWNER, 'cm2');
+    b2.set(doc(db, 'creditMemos', 'm1'), { accountId: 'a1', amountCents: 5000, unappliedCents: 5000, reason: 'goodwill', commandId: 'cm2', rev: 0 });
+    await assertSucceeds(b2.commit());
+    const b3 = commandBatch(db, OWNER, 'cm3');
+    b3.update(doc(db, 'creditMemos', 'm1'), { amountCents: 9000, unappliedCents: 9000, ...stamp(OWNER, 'cm3', 1) });
+    await assertFails(b3.commit());
+    const b4 = commandBatch(db, OWNER, 'cm4');
+    b4.update(doc(db, 'creditMemos', 'm1'), { unappliedCents: 2000, ...stamp(OWNER, 'cm4', 1) });
+    await assertSucceeds(b4.commit());
   });
 });
 

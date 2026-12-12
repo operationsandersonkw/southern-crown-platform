@@ -39,6 +39,17 @@ service cloud.firestore {
         && existsAfter(/databases/$(db)/documents/auditLog/$(cid));
     }
     function finWrite() { return can('finance') && inCommand(); }
+    // Every engine update stamps who/when and advances the revision by exactly one (D32).
+    function stamped() {
+      return request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time
+        && request.resource.data.rev == resource.data.get('rev', 0) + 1;
+    }
+    function META() { return ['commandId','rev','updatedAt','updatedBy']; }
+    function bornOnDraft(invId, chargeId) {
+      let inv = getAfter(/databases/$(db)/documents/invoices/$(invId)).data;
+      return invId is string && inv.status == 'draft' && chargeId in inv.chargeIds
+        && inv.commandId == request.resource.data.commandId;
+    }
 
     // ---------- users & invitations ----------
     match /invitations/{email} {
@@ -99,7 +110,7 @@ service cloud.firestore {
 
     // ---------- configuration ----------
     match /settings/{section} {
-      allow read: if isUser() && (!(section in ['invoicing','financial','backups']) || can('finance'));
+      allow read: if isUser() && (!(section in ['invoicing','financial','finance','backups']) || can('finance'));
       // 'environment' (production/demo marker) is set only via console/seeding, never by the app.
       allow create, update: if (isOwner() || can('settings'))
         && (section != 'security' || isOwner())
@@ -137,9 +148,10 @@ service cloud.firestore {
     }
     match /counters/{name} {
       allow read: if can('finance');
-      allow create: if isOwner() && request.resource.data.next == 1;
-      allow update: if finWrite() && request.resource.data.next == resource.data.next + 1
-        && onlyChanged(['next','commandId']);
+      // First number of a year is assigned in the same command that creates the counter.
+      allow create: if (isOwner() && request.resource.data.next == 1) || (finWrite() && request.resource.data.next == 2);
+      allow update: if finWrite() && stamped() && request.resource.data.next == resource.data.next + 1
+        && onlyChanged(['next'].concat(META()));
       allow delete: if false;
     }
 
@@ -188,7 +200,20 @@ service cloud.firestore {
     // ---------- finance (D6, D23, D31-D34) ----------
     // Append-only ledgers: corrections are new reversal documents, never edits.
     // Deterministic IDs make a duplicate create an "update", which is denied here.
-    match /creditMemos/{id}    { allow read: if can('finance'); allow create: if finWrite() && isCents(request.resource.data.amountCents); allow update, delete: if false; }
+    // Credit memos: amount immutable; only the unapplied balance moves, within [0, amount].
+    match /creditMemos/{id} {
+      allow read: if can('finance');
+      allow create: if finWrite() && isCents(request.resource.data.amountCents) && request.resource.data.amountCents > 0
+        && request.resource.data.unappliedCents is int
+        && request.resource.data.unappliedCents >= 0
+        && request.resource.data.unappliedCents <= request.resource.data.amountCents;
+      allow update: if finWrite() && stamped() && onlyChanged(['unappliedCents'].concat(META()))
+        && request.resource.data.unappliedCents >= 0
+        && request.resource.data.unappliedCents <= resource.data.amountCents;
+      allow delete: if false;
+    }
+    // One opening-balance marker per account (P8).
+    match /openings/{accountId} { allow read: if can('finance'); allow create: if finWrite(); allow update, delete: if false; }
     match /allocations/{id}    { allow read: if can('finance'); allow create: if finWrite() && isCents(request.resource.data.amountCents); allow update, delete: if false; }
     match /creditUses/{id}     { allow read: if can('finance'); allow create: if finWrite() && request.resource.data.units is int; allow update, delete: if false; }
     match /boardCredits/{id}   { allow read: if can('finance'); allow create: if finWrite() && isCents(request.resource.data.amountCents); allow update, delete: if false; }
@@ -203,8 +228,7 @@ service cloud.firestore {
         && request.resource.data.unallocatedCents is int
         && request.resource.data.unallocatedCents >= 0
         && request.resource.data.unallocatedCents <= request.resource.data.amountCents;
-      allow update: if finWrite() && onlyChanged(['unallocatedCents','commandId','rev'])
-        && request.resource.data.rev == resource.data.rev + 1
+      allow update: if finWrite() && stamped() && onlyChanged(['unallocatedCents'].concat(META()))
         && request.resource.data.unallocatedCents >= 0
         && request.resource.data.unallocatedCents <= resource.data.amountCents;
       allow delete: if false;
@@ -212,11 +236,13 @@ service cloud.firestore {
     // Credit lots: units immutable; remaining moves within [0, units] with a revision check (D32).
     match /creditLots/{id} {
       allow read: if can('finance');
+      // A new lot may be partly used at once (retroactive allocation, L5).
       allow create: if finWrite() && request.resource.data.units is int && request.resource.data.units > 0
-        && request.resource.data.remainingUnits == request.resource.data.units
+        && request.resource.data.remainingUnits is int
+        && request.resource.data.remainingUnits >= 0
+        && request.resource.data.remainingUnits <= request.resource.data.units
         && request.resource.data.rev == 0;
-      allow update: if finWrite() && onlyChanged(['remainingUnits','commandId','rev'])
-        && request.resource.data.rev == resource.data.rev + 1
+      allow update: if finWrite() && stamped() && onlyChanged(['remainingUnits'].concat(META()))
         && request.resource.data.remainingUnits >= 0
         && request.resource.data.remainingUnits <= resource.data.units;
       allow delete: if false;
@@ -224,8 +250,7 @@ service cloud.firestore {
     match /giftCertificates/{id} {
       allow read: if can('finance');
       allow create: if finWrite() && request.resource.data.rev == 0;
-      allow update: if finWrite() && onlyChanged(['remainingCents','remainingUnits','status','commandId','rev'])
-        && request.resource.data.rev == resource.data.rev + 1
+      allow update: if finWrite() && stamped() && onlyChanged(['remainingCents','remainingUnits','status'].concat(META()))
         && request.resource.data.get('remainingCents', 0) >= 0
         && request.resource.data.get('remainingUnits', 0) >= 0;
       allow delete: if false;
@@ -233,10 +258,12 @@ service cloud.firestore {
     // Charges: monetary fields immutable; only lifecycle fields may change.
     match /charges/{id} {
       allow read: if can('finance');
+      // A charge may be born on a draft invoice written in the same command (board batch).
       allow create: if finWrite() && isCents(request.resource.data.amountCents)
-        && request.resource.data.status in ['open','void'];
-      allow update: if finWrite()
-        && onlyChanged(['status','invoiceId','voidedByCommand','commandId'])
+        && (request.resource.data.status in ['open','void']
+            || (request.resource.data.status == 'invoiced' && bornOnDraft(request.resource.data.invoiceId, id)));
+      allow update: if finWrite() && stamped()
+        && onlyChanged(['status','invoiceId','voidedByCommand'].concat(META()))
         && request.resource.data.status in ['open','invoiced','void']
         && resource.data.status != 'void';
       allow delete: if false;
@@ -245,12 +272,16 @@ service cloud.firestore {
     match /invoices/{id} {
       allow read: if can('finance');
       allow create: if finWrite() && request.resource.data.status == 'draft';
-      allow update: if finWrite() && (
-          (resource.data.status == 'draft' && request.resource.data.status in ['draft','finalized'])
+      allow update: if finWrite() && stamped() && (
+          (resource.data.status == 'draft' && request.resource.data.status in ['draft','finalized','void'])
           || (resource.data.status == 'finalized'
-              && onlyChanged(['paidCents','creditedCents','status','voidReason','voidedAt','commandId','rev'])
+              && onlyChanged(['paidCents','creditedCents','status','voidReason','voidedAt'].concat(META()))
               && request.resource.data.status in ['finalized','void']
-              && request.resource.data.rev == resource.data.rev + 1)
+              && request.resource.data.paidCents is int && request.resource.data.creditedCents is int
+              && request.resource.data.paidCents >= 0 && request.resource.data.creditedCents >= 0
+              && request.resource.data.paidCents + request.resource.data.creditedCents <= resource.data.totalCents
+              && (request.resource.data.status != 'void'
+                  || (request.resource.data.paidCents == 0 && request.resource.data.creditedCents == 0)))
         );
       allow delete: if false;
     }

@@ -94,3 +94,46 @@ Don't open **Storage**, **Functions** or **Extensions**. They would prompt for a
 - **Assignment 2 (deployment, about 15 min)**: run a short set of commands in Google Cloud Shell as the custodian. They set up keyless GitHub Actions deployment (Workload Identity Federation) with deploy-only permissions. I'll send exact commands once the first build is ready.
 - **Assignment 3**: the website project's publisher allowlist entry (one console edit).
 - **Mobile review**: optional Android Studio emulator setup, with instructions when we reach the first preview.
+
+
+---
+# Assignment 2 for Katie: secure the Firebase projects before any real data (about 30 min)
+
+Status Dec 12: I verified, read-only, that all three projects exist, Firestore is live and currently **denies all access** (safe), Auth authorized domains are only `localhost`, `*.firebaseapp.com` and `*.web.app`, and **no Cloud Storage bucket exists** (good: Storage is not used). I also found that the **API keys are not yet restricted** (step 2).
+
+## 1. Keyless deploy access (Cloud Shell, once per project)
+Signed in as southerncrownplatform@gmail.com:
+1. On GitHub, open `deploy/setup-wif.sh` on branch `claude/build` (after step 5, on `main`), click **Copy raw file**.
+2. Open https://shell.cloud.google.com, run `nano setup-wif.sh`, paste, press Ctrl+O, Enter, Ctrl+X.
+3. Run these one at a time:
+```bash
+bash setup-wif.sh sce-demo-2026
+```
+```bash
+bash setup-wif.sh sce-platform
+```
+```bash
+bash setup-wif.sh southern-crown-equestrian
+```
+What it does: creates a `deployer` service account with **deploy-only roles** (Firebase Rules Admin, Cloud Datastore Index Admin, Firebase Hosting Admin, Service Usage Consumer/Viewer, Firebase Viewer). It has no Owner/Editor rights, no access to data or users, and **no key is ever created**. Only this repository's `main` branch can use it. It enables only free APIs (IAM, IAM Credentials, STS, Firebase Rules). Nothing here enables billing.
+
+## 2. Restrict the three API keys (Google Cloud console → APIs & Services → Credentials)
+For each project's "Browser key (auto created by Firebase)":
+- **Application restrictions → Websites:** `https://<project>.web.app/*`, `https://<project>.firebaseapp.com/*`, `http://localhost:5173/*`, `http://localhost/*`
+- **API restrictions → Restrict key:** Identity Toolkit API, Token Service API, Cloud Firestore API. (Nothing else: no Analytics, no Storage.)
+- Tell me when done; I will re-run the check that currently shows the keys are unrestricted.
+
+## 3. Firestore marker documents (console → Firestore → Start collection)
+These are deliberately set only by you, never by the app:
+- In **sce-platform**: collection `settings`, document `environment`, field `kind` (string) = `production`
+- In **sce-demo-2026**: collection `settings`, document `environment`, field `kind` = `demo`
+
+## 4. Turn off Analytics
+Project settings → Integrations → Google Analytics → unlink (sce-platform). The app never initializes it.
+
+## 5. Merge the deploy workflow into main
+On GitHub, the repository shows a "claude/build had recent pushes" banner: click **Compare & pull request**, then **Merge** (or tell me in chat that I may update `main` myself). The deploy button only appears once the workflow is on `main`. Then: GitHub → Actions → "Deploy Firestore rules" → Run workflow → `demo` first, then `business`, then `website`. I will confirm each deploy from the result.
+
+## 6. Before real client or financial data (not now)
+- Turn on 2-step verification for southerncrownplatform@gmail.com and your GitHub account.
+- Owner invitation for Esther and the website publisher allowlist entry: I will give exact steps when the app shell is ready (P2).

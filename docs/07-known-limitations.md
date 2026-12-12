@@ -17,3 +17,8 @@
 - **Offline:** viewing, notes and scheduling work offline. Financial actions need a connection.
 - **Not tax accounting.** Exports are for her accountant.
 - **January items** (if DF1–DF6 are approved): shows, the events workflow, recurring lessons and conflict warnings, the staff management UI, the event-performance report.
+
+## Financial engine (Dec 12)
+- **Query re-verification.** Client transactions cannot re-run a query, so the commit re-checks every document the preview read, but cannot notice a document that newly matches a query afterward (for example a horse-use credit earned between preview and commit). Commands are written so that this only makes results more conservative (a new earning is applied next month instead of this month). A reversal landing in that window can leave a small negative horse-use carry-forward, which is the H4 behaviour anyway.
+- **Board corrections and horse-use.** Correcting a board amount does not re-calculate the horse-use credit already applied to that month. The preview shows the current applied credit; if a correction would take board below the applied credit, use a manual horse-use adjustment. Rare; flagged for the Dec 19 checkpoint.
+- **Opening balances** are entered once per account. Later changes use adjustments, so the start-date picture is never rewritten.

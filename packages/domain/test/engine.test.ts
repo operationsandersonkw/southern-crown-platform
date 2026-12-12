@@ -1,0 +1,483 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  MemoryStore, PostingPlan, Ctx, StalePreviewError, EngineError,
+  completeLesson, reverseLessonSettlement, recordPackagePurchase, addTradeCredit,
+  createDraftInvoice, finalizeInvoice, voidInvoice, discardDraftInvoice, invoiceStatus,
+  recordPayment, applyAccountCredit, reverseAllocation, refundPayment, suggestAllocation,
+  runBoardForAccount, correctBoardCharge, setBoardRunStatus,
+  recordCharges, recordExpense, reverseExpense, adjustHorseUseCredit, recordOpeningBalance,
+  accountPosition, cashSummary, chargesByCategory,
+  type Charge, type Invoice, type Payment, type CreditMemo, type CreditLot, type BoardCredit, type Allocation,
+} from '../src';
+
+let store: MemoryStore;
+let seq = 0;
+const TODAY = '2027-01-31';
+const ctx = (today = TODAY): Ctx => ({ reader: store, commandId: `cmd${String(++seq).padStart(6, '0')}`, actorUid: 'owner1', today });
+async function run<I>(fn: (c: Ctx, i: I) => Promise<PostingPlan>, input: I, today = TODAY): Promise<PostingPlan> {
+  const plan = await fn(ctx(today), input);
+  await store.commit(plan);
+  return plan;
+}
+const doc = async <T,>(path: string) => (await store.get<T>(path))!.data;
+const lesson = (id: string, date: string, extra: Record<string, unknown> = {}) =>
+  store.seed(`lessons/${id}`, { date, lessonTypeId: 'lesson_private', accountId: 'acc1', riderId: 'r1', horseId: 'h2', status: 'scheduled', ...extra });
+
+function position(accountId: string) {
+  return accountPosition(accountId, {
+    charges: store.all<Charge>('charges'), allocations: store.all<Allocation>('allocations'), payments: store.all<Payment>('payments'),
+    memos: store.all<CreditMemo>('creditMemos'), lots: store.all<CreditLot>('creditLots'), boardCredits: store.all<BoardCredit>('boardCredits'),
+  });
+}
+
+/** Caches must always equal a full recomputation from source records. */
+function checkInvariants() {
+  for (const acc of ['acc1', 'acc2']) {
+    const p = position(acc);
+    type Summary = { id: string; receivableCents?: number; unallocatedCents?: number; unappliedCreditCents?: number; lessonCredits?: number; boardCreditCents?: number };
+    const s: Partial<Summary> = store.all<Summary>('accountSummaries').find((x) => x.id === acc) ?? {};
+    expect(s.receivableCents ?? 0, `${acc} receivable cache`).toBe(p.receivableCents);
+    expect(s.unallocatedCents ?? 0, `${acc} unallocated cache`).toBe(p.unallocatedPaymentCents);
+    expect(s.unappliedCreditCents ?? 0, `${acc} unapplied cache`).toBe(p.unappliedCreditCents);
+    expect(s.lessonCredits ?? 0, `${acc} credits cache`).toBe(p.lessonCredits + p.tradeCredits);
+    expect(s.boardCreditCents ?? 0, `${acc} horse-use cache`).toBe(p.horseUseCents);
+  }
+  const allocs = store.all<Allocation & { id: string }>('allocations');
+  for (const inv of store.all<Invoice & { id: string }>('invoices')) {
+    const paid = allocs.filter((a) => a.invoiceId === inv.id && a.fromType === 'payment').reduce((s, a) => s + a.amountCents, 0);
+    const credited = allocs.filter((a) => a.invoiceId === inv.id && a.fromType === 'creditMemo').reduce((s, a) => s + a.amountCents, 0);
+    expect(inv.paidCents).toBe(paid);
+    expect(inv.creditedCents).toBe(credited);
+    expect(inv.totalCents - paid - credited).toBeGreaterThanOrEqual(0);
+  }
+  for (const lot of store.all<CreditLot>('creditLots')) expect(lot.remainingUnits).toBeGreaterThanOrEqual(0);
+  for (const p of store.all<Payment>('payments')) expect(p.unallocatedCents).toBeGreaterThanOrEqual(0);
+}
+
+async function invoiceAll(accountId: string, issueDate = TODAY): Promise<string> {
+  const open = store.all<Charge & { id: string }>('charges').filter((c) => c.accountId === accountId && c.status === 'open').map((c) => c.id);
+  const plan = await run(createDraftInvoice, { accountId, chargeIds: open, issueDate });
+  const id = plan.writes.find((w) => w.path.startsWith('invoices/'))!.path.split('/')[1]!;
+  await run(finalizeInvoice, { invoiceId: id, snapshot: { businessName: 'Southern Crown Equestrian' } });
+  return id;
+}
+
+beforeEach(() => {
+  store = new MemoryStore();
+  seq = 0;
+  store.seed('accounts/acc1', { name: 'Rider family', status: 'active' });
+  store.seed('accounts/acc2', { name: 'Horse owner', status: 'active' });
+  store.seed('catalogRates/lesson_private', { label: 'Private lesson', priceVersions: [{ id: 'v1', effective: '2026-01-01', cents: 7500 }] });
+  store.seed('catalogRates/pkg8', { label: 'Eight-lesson package', units: 8, priceVersions: [{ id: 'p8', effective: '2026-01-01', cents: 44000 }] });
+  store.seed('catalogRates/pkg4', { label: 'Four-lesson package', units: 4, priceVersions: [{ id: 'p4', effective: '2026-01-01', cents: 24000 }] });
+  store.seed('catalogRates/board_full', { label: 'Full board', priceVersions: [{ id: 'b1', effective: '2026-01-01', cents: 75000 }] });
+  store.seed('horses/h1', { name: 'Biscuit', classifications: ['private'], ownerAccountId: 'acc2', lessonUse: { eligible: true, creditEligible: true } });
+  store.seed('horses/h2', { name: 'Maple', classifications: ['farm', 'lesson'], lessonUse: { eligible: true } });
+});
+
+describe('lessons and credits', () => {
+  it('T1: $440 package paid gives 8 credits; one lesson leaves 7; cash stays $440', async () => {
+    await run(recordPackagePurchase, { accountId: 'acc1', packageId: 'pkg8', day: '2027-01-02', cover: { mode: 'future' } });
+    const inv = await invoiceAll('acc1', '2027-01-02');
+    await run(recordPayment, { accountId: 'acc1', day: '2027-01-02', amountCents: 44000, method: 'check', allocations: [{ invoiceId: inv, amountCents: 44000 }] });
+    expect(position('acc1').lessonCredits).toBe(8);
+    lesson('L1', '2027-01-05');
+    const plan = await run(completeLesson, { lessonId: 'L1' });
+    expect(plan.effects.receivableCents).toBe(0);
+    expect(plan.effects.cashInCents).toBe(0);
+    expect(position('acc1').lessonCredits).toBe(7);
+    expect(position('acc1').balanceDueCents).toBe(0);
+    expect(cashSummary({ payments: store.all('payments'), expenses: [] }, '2027-01-01', '2027-01-31').netCashInCents).toBe(44000);
+    checkInvariants();
+  });
+
+  it('T2: a lesson without credit creates a $75 charge; cash unchanged', async () => {
+    lesson('L1', '2027-01-05');
+    const plan = await run(completeLesson, { lessonId: 'L1' });
+    expect(plan.effects.receivableCents).toBe(7500);
+    expect(plan.effects.cashInCents).toBe(0);
+    expect((await doc<Charge>('charges/lesson_L1_r0')).amountCents).toBe(7500);
+    expect(position('acc1').receivableCents).toBe(7500);
+    checkInvariants();
+  });
+
+  it('uses rider-restricted lots before shared family lots, oldest first', async () => {
+    await run(recordPackagePurchase, { accountId: 'acc1', packageId: 'pkg4', day: '2027-01-01', cover: { mode: 'future' } });            // shared
+    await run(recordPackagePurchase, { accountId: 'acc1', riderId: 'r2', packageId: 'pkg4', day: '2027-01-02', cover: { mode: 'future' } }); // r2 only
+    lesson('L1', '2027-01-05', { riderId: 'r2' });
+    lesson('L2', '2027-01-05', { riderId: 'r1' });
+    await run(completeLesson, { lessonId: 'L1' });
+    await run(completeLesson, { lessonId: 'L2' });
+    expect((await doc<CreditLot>('creditLots/lot_cmd000002')).remainingUnits).toBe(3); // r2 lot used for r2
+    expect((await doc<CreditLot>('creditLots/lot_cmd000001')).remainingUnits).toBe(3); // shared lot used for r1
+    checkInvariants();
+  });
+
+  it('T3: retroactive package covers unpaid lessons oldest first with no duplicate revenue', async () => {
+    lesson('L1', '2027-01-03'); lesson('L2', '2027-01-04'); lesson('L3', '2027-01-06');
+    await run(completeLesson, { lessonId: 'L1' });
+    await run(completeLesson, { lessonId: 'L2' });
+    const inv = await invoiceAll('acc1', '2027-01-05');                       // L1 + L2 on a finalized invoice
+    await run(recordPayment, { accountId: 'acc1', day: '2027-01-05', amountCents: 7500, method: 'cash', allocations: [{ invoiceId: inv, amountCents: 7500 }] }); // half paid
+    await run(completeLesson, { lessonId: 'L3' });                            // open charge
+    expect(position('acc1').receivableCents).toBe(15000);
+
+    const plan = await run(recordPackagePurchase, { accountId: 'acc1', packageId: 'pkg4', day: '2027-01-10', cover: { mode: 'retro' } });
+    // Invoice outstanding is $75, so only one of its two lessons is still unpaid and coverable; L3 (open) is covered too.
+    expect((await doc<Charge>('charges/lesson_L3_r0')).status).toBe('void');
+    const invNow = await doc<Invoice>(`invoices/${inv}`);
+    expect(invNow.creditedCents).toBe(7500);
+    expect(invoiceStatus(invNow, '2027-01-10')).toBe('paid');
+    expect(invNow.lines!.length).toBe(2);                                     // finalized invoice untouched
+    expect(position('acc1').lessonCredits).toBe(2);
+    expect(position('acc1').receivableCents).toBe(24000);                     // just the package
+    expect(plan.preview.some((l) => l.label.includes('covered by these credits'))).toBe(true);
+    // Revenue view: lesson charges net of retro memos, plus package; no double count.
+    const lessonsNet = (chargesByCategory(store.all('charges'), '2027-01-01', '2027-01-31').lessons ?? 0) - store.all<CreditMemo>('creditMemos').filter((m) => m.reason === 'retroReversal').reduce((s, m) => s + m.amountCents, 0);
+    expect(lessonsNet).toBe(7500);                                            // only the paid lesson remains as lesson revenue
+    checkInvariants();
+  });
+
+  it('custom retro selection refuses paid or ineligible lessons', async () => {
+    lesson('L1', '2027-01-03');
+    await run(completeLesson, { lessonId: 'L1' });
+    const inv = await invoiceAll('acc1', '2027-01-05');
+    await run(recordPayment, { accountId: 'acc1', day: '2027-01-05', amountCents: 7500, method: 'cash', allocations: [{ invoiceId: inv, amountCents: 7500 }] });
+    await expect(recordPackagePurchase(ctx(), { accountId: 'acc1', packageId: 'pkg4', day: '2027-01-10', cover: { mode: 'custom', lessonIds: ['L1'] } })).rejects.toThrow(/not an unpaid/);
+  });
+
+  it('trade credits are noncash and can cover an open lesson charge', async () => {
+    lesson('L1', '2027-01-03');
+    await run(completeLesson, { lessonId: 'L1' });
+    const plan = await run(addTradeCredit, { accountId: 'acc1', units: 2, day: '2027-01-08', description: 'Barn chores', valueMemoCents: 15000, cover: { mode: 'retro' } });
+    expect(plan.effects.cashInCents).toBe(0);
+    expect(position('acc1').receivableCents).toBe(0);
+    expect(position('acc1').tradeCredits).toBe(1);
+    checkInvariants();
+  });
+
+  it('T4: three uses of a private horse give a traceable $30 noncash credit to its owner', async () => {
+    for (const id of ['L1', 'L2', 'L3']) { lesson(id, '2027-01-05', { horseId: 'h1' }); await run(completeLesson, { lessonId: id }); }
+    expect(position('acc2').horseUseCents).toBe(3000);
+    expect(store.all<BoardCredit & { id: string }>('boardCredits').map((e) => e.id).sort()).toEqual(['earn_L1_r0', 'earn_L2_r0', 'earn_L3_r0']);
+    expect(cashSummary({ payments: store.all('payments'), expenses: [] }, '2027-01-01', '2027-12-31').netCashInCents).toBe(0);
+    checkInvariants();
+  });
+
+  it('a lesson cannot be completed twice, and future lessons cannot be completed', async () => {
+    lesson('L1', '2027-01-05');
+    await run(completeLesson, { lessonId: 'L1' });
+    await expect(completeLesson(ctx(), { lessonId: 'L1' })).rejects.toThrow(/completed/);
+    lesson('L9', '2027-02-05');
+    await expect(completeLesson(ctx(), { lessonId: 'L9' })).rejects.toThrow(/before its date/);
+  });
+});
+
+describe('corrections', () => {
+  it('reversing a credit lesson returns the credit and the horse-use earning; re-completion uses revision r1', async () => {
+    await run(recordPackagePurchase, { accountId: 'acc1', packageId: 'pkg4', day: '2027-01-01', cover: { mode: 'future' } });
+    lesson('L1', '2027-01-05', { horseId: 'h1' });
+    await run(completeLesson, { lessonId: 'L1' });
+    await run(reverseLessonSettlement, { lessonId: 'L1', reason: 'Wrong horse', newStatus: 'scheduled' });
+    expect(position('acc1').lessonCredits).toBe(4);
+    expect(position('acc2').horseUseCents).toBe(0);
+    store.seed('lessons/L1', { ...(await doc<Record<string, unknown>>('lessons/L1')), horseId: 'h2', rev: (await store.get('lessons/L1'))!.rev });
+    await run(completeLesson, { lessonId: 'L1' });
+    expect(await store.get('creditUses/use_L1_r1')).not.toBeNull();
+    expect(position('acc1').lessonCredits).toBe(3);
+    checkInvariants();
+  });
+
+  it('reversing a charged lesson on a paid, finalized invoice leaves the invoice unchanged and credits the account', async () => {
+    lesson('L1', '2027-01-05');
+    await run(completeLesson, { lessonId: 'L1' });
+    const inv = await invoiceAll('acc1');
+    await run(recordPayment, { accountId: 'acc1', day: TODAY, amountCents: 7500, method: 'venmo', allocations: [{ invoiceId: inv, amountCents: 7500 }] });
+    const before = await doc<Invoice>(`invoices/${inv}`);
+    await run(reverseLessonSettlement, { lessonId: 'L1', reason: 'Lesson did not happen', newStatus: 'canceled' });
+    const after = await doc<Invoice>(`invoices/${inv}`);
+    expect(after.lines).toEqual(before.lines);
+    expect(after.totalCents).toBe(7500);
+    expect(after.paidCents).toBe(7500);
+    const p = position('acc1');
+    expect(p.unappliedCreditCents).toBe(7500);                                // credit on account, not cash
+    expect(p.balanceDueCents).toBe(-7500);
+    expect(cashSummary({ payments: store.all('payments'), expenses: [] }, '2027-01-01', '2027-12-31').netCashInCents).toBe(7500);
+    checkInvariants();
+  });
+
+  it('H4: reversing a horse-use credit already applied to finalized board leaves a negative carry-forward', async () => {
+    store.seed('boardAssignments/a1', { horseId: 'h1', accountId: 'acc2', boardTypeId: 'board_full', start: '2026-06-01' });
+    lesson('L1', '2027-01-05', { horseId: 'h1' });
+    await run(completeLesson, { lessonId: 'L1' });
+    const plan = await run(runBoardForAccount, { month: '2027-01', accountId: 'acc2' });
+    const inv = plan.writes.find((w) => w.path.startsWith('invoices/'))!.path.split('/')[1]!;
+    await run(finalizeInvoice, { invoiceId: inv, snapshot: {} });
+    expect((await doc<Invoice>(`invoices/${inv}`)).totalCents).toBe(74000);
+    await run(reverseLessonSettlement, { lessonId: 'L1', reason: 'Entered in error', newStatus: 'canceled' });
+    expect(position('acc2').horseUseCents).toBe(-1000);
+    expect((await doc<Invoice>(`invoices/${inv}`)).totalCents).toBe(74000);
+    // A later earning first repays the negative balance.
+    lesson('L2', '2027-01-20', { horseId: 'h1' });
+    await run(completeLesson, { lessonId: 'L2' });
+    expect(position('acc2').horseUseCents).toBe(0);
+    // Owner can write off a balance with a reason.
+    await run(adjustHorseUseCredit, { accountId: 'acc2', amountCents: 500, day: TODAY, reason: 'Goodwill' });
+    expect(position('acc2').horseUseCents).toBe(500);
+    checkInvariants();
+  });
+});
+
+describe('invoices and payments', () => {
+  it('T8: $300 against a $750 invoice is partial with $450 outstanding; overdue after the due date', async () => {
+    await run(recordCharges, { accountId: 'acc1', day: TODAY, sourceType: 'custom', sourceId: 'x1', lines: [{ key: 'a', description: 'Training', category: 'training', qty: 1, unitCents: 75000 }] });
+    const inv = await invoiceAll('acc1');
+    await run(recordPayment, { accountId: 'acc1', day: TODAY, amountCents: 30000, method: 'cash', allocations: [{ invoiceId: inv, amountCents: 30000 }] });
+    const i = await doc<Invoice>(`invoices/${inv}`);
+    expect(invoiceStatus(i, TODAY)).toBe('partial');
+    expect(i.totalCents - i.paidCents - i.creditedCents).toBe(45000);
+    expect(invoiceStatus(i, '2027-03-01')).toBe('overdue');
+    checkInvariants();
+  });
+
+  it('invoice numbers are sequential per year and never reused after void', async () => {
+    await run(recordCharges, { accountId: 'acc1', day: TODAY, sourceType: 'custom', sourceId: 'x1', lines: [{ key: 'a', description: 'A', category: 'misc', qty: 1, unitCents: 1000 }] });
+    const a = await invoiceAll('acc1');
+    expect((await doc<Invoice>(`invoices/${a}`)).number).toBe('SCE-2027-0001');
+    await run(voidInvoice, { invoiceId: a, reason: 'Wrong client' });
+    const b = await invoiceAll('acc1');                                       // reissue the same charge
+    expect((await doc<Invoice>(`invoices/${b}`)).number).toBe('SCE-2027-0002');
+    checkInvariants();
+  });
+
+  it('finalized invoices snapshot remaining lesson credits with an as-of date', async () => {
+    await run(recordPackagePurchase, { accountId: 'acc1', packageId: 'pkg8', day: '2027-01-02', cover: { mode: 'future' } });
+    const inv = await invoiceAll('acc1');
+    const snap = (await doc<Invoice>(`invoices/${inv}`)).snapshot!;
+    expect(snap.remainingLessonCredits).toBe(8);
+    expect(snap.creditsAsOf).toBe(TODAY);
+  });
+
+  it('a draft can be discarded and its charges return to open', async () => {
+    lesson('L1', '2027-01-05');
+    await run(completeLesson, { lessonId: 'L1' });
+    const plan = await run(createDraftInvoice, { accountId: 'acc1', chargeIds: ['lesson_L1_r0'], issueDate: TODAY });
+    const id = plan.writes.find((w) => w.path.startsWith('invoices/'))!.path.split('/')[1]!;
+    await run(discardDraftInvoice, { invoiceId: id });
+    expect((await doc<Charge>('charges/lesson_L1_r0')).status).toBe('open');
+    checkInvariants();
+  });
+
+  it('unallocated payment stays as account credit, can be applied later, and only unallocated money is refundable', async () => {
+    const pay = await run(recordPayment, { accountId: 'acc1', day: TODAY, amountCents: 10000, method: 'cash', allocations: [] });
+    const payId = pay.writes.find((w) => w.path.startsWith('payments/'))!.path.split('/')[1]!;
+    expect(position('acc1').balanceDueCents).toBe(-10000);
+    lesson('L1', '2027-01-05');
+    await run(completeLesson, { lessonId: 'L1' });
+    const inv = await invoiceAll('acc1');
+    const sugg = suggestAllocation(store.all<Invoice & { id: string }>('invoices').map((i) => ({ id: i.id, data: i })), 10000);
+    expect(sugg).toEqual([{ invoiceId: inv, amountCents: 7500 }]);
+    await run(applyAccountCredit, { fromType: 'payment', fromId: payId, day: TODAY, allocations: sugg });
+    expect(invoiceStatus(await doc<Invoice>(`invoices/${inv}`), TODAY)).toBe('paid');
+    await expect(refundPayment(ctx(), { paymentId: payId, amountCents: 5000, day: TODAY, method: 'cash', reason: 'Overpaid' })).rejects.toThrow(/Only unallocated/);
+    await run(refundPayment, { paymentId: payId, amountCents: 2500, day: TODAY, method: 'cash', reason: 'Overpaid' });
+    const cash = cashSummary({ payments: store.all('payments'), expenses: [] }, '2027-01-01', '2027-12-31');
+    expect(cash).toMatchObject({ receivedCents: 10000, refundedCents: 2500, netCashInCents: 7500 });
+    expect(position('acc1').balanceDueCents).toBe(0);
+    checkInvariants();
+  });
+
+  it('reversing an allocation returns money to the payment without changing cash', async () => {
+    lesson('L1', '2027-01-05');
+    await run(completeLesson, { lessonId: 'L1' });
+    const inv = await invoiceAll('acc1');
+    const pay = await run(recordPayment, { accountId: 'acc1', day: TODAY, amountCents: 7500, method: 'check', allocations: [{ invoiceId: inv, amountCents: 7500 }] });
+    const allocId = pay.writes.find((w) => w.path.startsWith('allocations/'))!.path.split('/')[1]!;
+    await run(reverseAllocation, { allocationId: allocId, reason: 'Applied to wrong invoice' });
+    expect(invoiceStatus(await doc<Invoice>(`invoices/${inv}`), TODAY)).toBe('unpaid');
+    expect(position('acc1').unallocatedPaymentCents).toBe(7500);
+    await expect(reverseAllocation(ctx(), { allocationId: allocId, reason: 'again' })).rejects.toThrow(/already reversed/);
+    checkInvariants();
+  });
+
+  it('refuses over-allocation and allocation to another account', async () => {
+    lesson('L1', '2027-01-05');
+    await run(completeLesson, { lessonId: 'L1' });
+    const inv = await invoiceAll('acc1');
+    await expect(recordPayment(ctx(), { accountId: 'acc1', day: TODAY, amountCents: 9000, method: 'cash', allocations: [{ invoiceId: inv, amountCents: 9000 }] })).rejects.toThrow(/outstanding/);
+    await expect(recordPayment(ctx(), { accountId: 'acc2', day: TODAY, amountCents: 7500, method: 'cash', allocations: [{ invoiceId: inv, amountCents: 7500 }] })).rejects.toThrow(/another account/);
+  });
+});
+
+describe('board', () => {
+  beforeEach(() => store.seed('boardAssignments/a1', { horseId: 'h1', accountId: 'acc2', boardTypeId: 'board_full', start: '2026-06-01' }));
+
+  it('T5: $750 board minus $30 horse-use credit is $720; re-running creates no duplicates', async () => {
+    for (const id of ['L1', 'L2', 'L3']) { lesson(id, '2027-01-05', { horseId: 'h1' }); await run(completeLesson, { lessonId: id }); }
+    const plan = await run(runBoardForAccount, { month: '2027-01', accountId: 'acc2' });
+    const inv = plan.writes.find((w) => w.path.startsWith('invoices/'))!.path.split('/')[1]!;
+    expect((await doc<Invoice>(`invoices/${inv}`)).totalCents).toBe(72000);
+    expect((await doc<Invoice>(`invoices/${inv}`)).dueDate).toBe('2027-01-31');
+    await expect(runBoardForAccount(ctx(), { month: '2027-01', accountId: 'acc2' })).rejects.toThrow(/already recorded/);
+    expect(position('acc2').horseUseCents).toBe(0);
+    checkInvariants();
+  });
+
+  it('T6: credit never takes board below $0 and the excess carries forward', async () => {
+    await run(adjustHorseUseCredit, { accountId: 'acc2', amountCents: 80000, day: '2027-01-01', reason: 'Test grant' });
+    const plan = await run(runBoardForAccount, { month: '2027-01', accountId: 'acc2' });
+    const inv = plan.writes.find((w) => w.path.startsWith('invoices/'))!.path.split('/')[1]!;
+    expect((await doc<Invoice>(`invoices/${inv}`)).totalCents).toBe(0);
+    expect(position('acc2').horseUseCents).toBe(5000);
+    checkInvariants();
+  });
+
+  it('prorates a mid-month start by actual days', async () => {
+    store.seed('boardAssignments/a2', { horseId: 'h2', accountId: 'acc1', boardTypeId: 'board_full', start: '2027-02-15' });
+    await run(runBoardForAccount, { month: '2027-02', accountId: 'acc1' }, '2027-02-15');
+    expect((await doc<Charge>('charges/board_a2_2027-02_r0')).amountCents).toBe(37500); // 14/28 × 750
+  });
+
+  it('a batch can resume: accounts already done are skipped, others proceed; later assignments are supplemental', async () => {
+    store.seed('boardAssignments/a2', { horseId: 'h2', accountId: 'acc1', boardTypeId: 'board_full', start: '2026-06-01' });
+    await run(runBoardForAccount, { month: '2027-01', accountId: 'acc2' });
+    // (device interrupted here) resume:
+    await expect(runBoardForAccount(ctx(), { month: '2027-01', accountId: 'acc2' })).rejects.toThrow(/already recorded/);
+    await run(runBoardForAccount, { month: '2027-01', accountId: 'acc1' });
+    await run(setBoardRunStatus, { month: '2027-01', status: 'finalized' });
+    store.seed('boardAssignments/a3', { horseId: 'h3', accountId: 'acc2', boardTypeId: 'board_full', start: '2027-01-20', rateCentsOverride: 60000 });
+    const supp = await run(runBoardForAccount, { month: '2027-01', accountId: 'acc2' });
+    expect(supp.summary).toMatch(/supplemental/);
+    expect((await doc<Charge>('charges/board_a3_2027-01_r0')).amountCents).toBe(23226); // 12/31 × 600 = 232.258 → 232.26
+    const prog = await doc<{ invoiceIds: string[] }>('boardRuns/2027-01/accounts/acc2');
+    expect(prog.invoiceIds.length).toBe(2);
+    checkInvariants();
+  });
+
+  it('corrections on a finalized board invoice never edit it: increase posts a supplemental charge, decrease a credit memo', async () => {
+    const plan = await run(runBoardForAccount, { month: '2027-01', accountId: 'acc2' });
+    const inv = plan.writes.find((w) => w.path.startsWith('invoices/'))!.path.split('/')[1]!;
+    await run(finalizeInvoice, { invoiceId: inv, snapshot: {} });
+    await run(recordPayment, { accountId: 'acc2', day: TODAY, amountCents: 75000, method: 'check', allocations: [{ invoiceId: inv, amountCents: 75000 }] });
+    const before = await doc<Invoice>(`invoices/${inv}`);
+    await run(correctBoardCharge, { chargeId: 'board_a1_2027-01_r0', newAmountCents: 70000, reason: 'Agreed discount' });
+    const after = await doc<Invoice>(`invoices/${inv}`);
+    expect(after.lines).toEqual(before.lines);
+    expect(position('acc2').unappliedCreditCents).toBe(5000);                 // paid invoice: credit stays on account
+    await run(correctBoardCharge, { chargeId: 'board_a1_2027-01_r0', newAmountCents: 80000, reason: 'Extra feed' });
+    expect((await doc<Charge>('charges/board_a1_2027-01_r1')).amountCents).toBe(10000);
+    checkInvariants();
+  });
+
+  it('a correction before finalizing replaces the charge on the draft with revision r1', async () => {
+    const plan = await run(runBoardForAccount, { month: '2027-01', accountId: 'acc2' });
+    const inv = plan.writes.find((w) => w.path.startsWith('invoices/'))!.path.split('/')[1]!;
+    await run(correctBoardCharge, { chargeId: 'board_a1_2027-01_r0', newAmountCents: 70000, reason: 'Agreed discount' });
+    const i = await doc<Invoice>(`invoices/${inv}`);
+    expect(i.chargeIds).toEqual(['board_a1_2027-01_r1']);
+    expect(i.totalCents).toBe(70000);
+    checkInvariants();
+  });
+});
+
+describe('care, expenses, prices, openings', () => {
+  it('T7: a $200 care charge is a receivable; the receipt is cash in; the expense appears only when the provider is paid', async () => {
+    await run(recordCharges, { accountId: 'acc2', day: TODAY, sourceType: 'care', sourceId: 'visit1', lines: [{ key: 'l0', description: 'Farrier: Biscuit', category: 'care', qty: 1, unitCents: 20000, horseId: 'h1' }] });
+    expect(position('acc2').receivableCents).toBe(20000);
+    let cash = cashSummary({ payments: store.all('payments'), expenses: store.all('expenses') }, '2027-01-01', '2027-12-31');
+    expect(cash.netCashCents).toBe(0);
+    const inv = await invoiceAll('acc2');
+    await run(recordPayment, { accountId: 'acc2', day: TODAY, amountCents: 20000, method: 'venmo', allocations: [{ invoiceId: inv, amountCents: 20000 }] });
+    cash = cashSummary({ payments: store.all('payments'), expenses: store.all('expenses') }, '2027-01-01', '2027-12-31');
+    expect(cash).toMatchObject({ receivedCents: 20000, expensesCents: 0 });
+    await run(recordExpense, { datePaid: '2027-02-03', vendor: 'Farrier', categoryId: 'farrier', amountCents: 20000, method: 'check', links: { careVisitId: 'visit1' }, reimbursable: true });
+    cash = cashSummary({ payments: store.all('payments'), expenses: store.all('expenses') }, '2027-01-01', '2027-12-31');
+    expect(cash).toMatchObject({ receivedCents: 20000, expensesCents: 20000, netCashCents: 0 });
+    await expect(recordCharges(ctx(), { accountId: 'acc2', day: TODAY, sourceType: 'care', sourceId: 'visit1', lines: [{ key: 'l0', description: 'Farrier: Biscuit', category: 'care', qty: 1, unitCents: 20000 }] })).rejects.toThrow(/already billed/);
+    checkInvariants();
+  });
+
+  it('expense reversal is a negative entry, not an edit', async () => {
+    const p = await run(recordExpense, { datePaid: TODAY, vendor: 'Feed store', categoryId: 'feed', amountCents: 5000, method: 'cash' });
+    const id = p.writes.find((w) => w.path.startsWith('expenses/'))!.path.split('/')[1]!;
+    await run(reverseExpense, { expenseId: id, reason: 'Duplicate' });
+    expect(cashSummary({ payments: [], expenses: store.all('expenses') }, '2027-01-01', '2027-12-31').expensesCents).toBe(0);
+    expect(store.all('expenses').length).toBe(2);
+  });
+
+  it('T9: a price change affects only new charges', async () => {
+    lesson('L1', '2027-01-05');
+    await run(completeLesson, { lessonId: 'L1' });
+    store.seed('catalogRates/lesson_private', { label: 'Private lesson', priceVersions: [{ id: 'v1', effective: '2026-01-01', cents: 7500 }, { id: 'v2', effective: '2027-02-01', cents: 8000 }] });
+    lesson('L2', '2027-01-28'); lesson('L3', '2027-02-02');
+    await run(completeLesson, { lessonId: 'L2' }, '2027-02-05');
+    await run(completeLesson, { lessonId: 'L3' }, '2027-02-05');
+    expect((await doc<Charge>('charges/lesson_L1_r0')).amountCents).toBe(7500);
+    expect((await doc<Charge>('charges/lesson_L2_r0')).amountCents).toBe(7500);   // rate on the lesson date
+    expect((await doc<Charge>('charges/lesson_L3_r0')).amountCents).toBe(8000);
+    expect((await doc<Charge>('charges/lesson_L3_r0')).priceVersionId).toBe('v2');
+  });
+
+  it('opening balances are not revenue or cash, and can only be recorded once per account', async () => {
+    await run(recordOpeningBalance, { accountId: 'acc1', day: '2027-01-01', owedCents: 15000, lessonCredits: 3, horseUseCents: 0 });
+    await run(recordOpeningBalance, { accountId: 'acc2', day: '2027-01-01', prepaidCents: 5000, horseUseCents: 2000 });
+    expect(chargesByCategory(store.all('charges'), '2027-01-01', '2027-12-31')).toEqual({});
+    expect(position('acc1')).toMatchObject({ receivableCents: 15000, lessonCredits: 3 });
+    expect(position('acc2')).toMatchObject({ balanceDueCents: -5000, horseUseCents: 2000 });
+    await expect(recordOpeningBalance(ctx(), { accountId: 'acc1', day: '2027-01-01', owedCents: 100 })).rejects.toThrow(/already recorded/);
+    checkInvariants();
+  });
+});
+
+describe('integrity safeguards (D31–D33)', () => {
+  it('refuses a stale preview when a record it read has changed', async () => {
+    await run(recordPackagePurchase, { accountId: 'acc1', packageId: 'pkg4', day: '2027-01-01', cover: { mode: 'future' } });
+    lesson('L1', '2027-01-05'); lesson('L2', '2027-01-05');
+    const preview = await completeLesson(ctx(), { lessonId: 'L1' });        // owner is looking at this preview…
+    await run(completeLesson, { lessonId: 'L2' });                          // …meanwhile the same lot is used
+    await expect(store.commit(preview)).rejects.toBeInstanceOf(StalePreviewError);
+    checkInvariants();
+  });
+
+  it('concurrent use of the last credit: exactly one succeeds', async () => {
+    await run(addTradeCredit, { accountId: 'acc1', units: 1, day: '2027-01-01', description: 'Chores', cover: { mode: 'future' } });
+    lesson('L1', '2027-01-05'); lesson('L2', '2027-01-05');
+    const a = await completeLesson(ctx(), { lessonId: 'L1' });
+    const b = await completeLesson(ctx(), { lessonId: 'L2' });
+    const results = await Promise.allSettled([store.commit(a), store.commit(b)]);
+    expect(results.filter((r) => r.status === 'fulfilled').length).toBe(1);
+    expect(position('acc1').tradeCredits).toBe(0);
+    checkInvariants();
+  });
+
+  it('a retried command (same id) cannot post twice', async () => {
+    lesson('L1', '2027-01-05');
+    const plan = await completeLesson(ctx(), { lessonId: 'L1' });
+    await store.commit(plan);
+    await expect(store.commit(plan)).rejects.toBeInstanceOf(Error);
+    expect(store.all('charges').length).toBe(1);
+    checkInvariants();
+  });
+
+  it('two devices settling the same lesson cannot create two charges', async () => {
+    lesson('L1', '2027-01-05');
+    const a = await completeLesson(ctx(), { lessonId: 'L1' });
+    const b = await completeLesson(ctx(), { lessonId: 'L1' });
+    await store.commit(a);
+    await expect(store.commit(b)).rejects.toBeInstanceOf(Error);
+    expect(store.all('charges').length).toBe(1);
+  });
+
+  it('every command writes its command record and audit entry', async () => {
+    lesson('L1', '2027-01-05');
+    const plan = await run(completeLesson, { lessonId: 'L1' });
+    expect(await store.get(`commands/${plan.commandId}`)).not.toBeNull();
+    expect(await store.get(`auditLog/${plan.commandId}`)).not.toBeNull();
+  });
+
+  it('rejects malformed input', async () => {
+    await expect(recordPayment(ctx(), { accountId: 'acc1', day: TODAY, amountCents: 10.5, method: 'cash', allocations: [] })).rejects.toBeInstanceOf(EngineError);
+    await expect(recordPayment(ctx(), { accountId: 'acc1', day: TODAY, amountCents: -100, method: 'cash', allocations: [] })).rejects.toBeInstanceOf(EngineError);
+    await expect(recordPayment(ctx(), { accountId: 'nope', day: TODAY, amountCents: 100, method: 'cash', allocations: [] })).rejects.toThrow(/not found/);
+  });
+});
