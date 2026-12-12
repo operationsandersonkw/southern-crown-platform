@@ -4,7 +4,7 @@ import { doc, serverTimestamp, writeBatch, collection, updateDoc } from 'firebas
 import { formatCents, parseDollars, todayInBusinessTz } from '@sce/domain';
 import { db } from '../lib/firebase';
 import { useProfile } from '../lib/auth';
-import { useCol, useDocData } from '../lib/data';
+import { useCol, useDocData, dref, cref } from '../lib/data';
 import { Badge, Card, Empty, Field, Page, Segmented } from '../ui/kit';
 import { FormSheet } from '../ui/FormSheet';
 
@@ -61,8 +61,8 @@ export function SettingsSection() {
     const after = Object.fromEntries(changed.map((k) => [k, draft[k] ?? null]));
     const b = writeBatch(db);
     const { id: _id, ...clean } = draft as Record<string, unknown> & { id?: string };
-    b.set(doc(db, 'settings', section), { ...clean, unconfirmed: [...unconfirmed].filter((k) => !changed.includes(k)), updatedAt: serverTimestamp(), updatedBy: me.uid });
-    b.set(doc(collection(db, 'settingsHistory')), { section, before, after, effectiveFrom: todayInBusinessTz(), reason: reason.trim(), by: me.uid, at: serverTimestamp() });
+    b.set(dref('settings', section), { ...clean, unconfirmed: [...unconfirmed].filter((k) => !changed.includes(k)), updatedAt: serverTimestamp(), updatedBy: me.uid });
+    b.set(doc(cref('settingsHistory')), { section, before, after, effectiveFrom: todayInBusinessTz(), reason: reason.trim(), by: me.uid, at: serverTimestamp() });
     await b.commit();
     setSaved(true); setReason('');
   };
@@ -108,7 +108,7 @@ export function Services() {
   const rates = useCol<Rate>('catalogRates');
   const rateById = Object.fromEntries(rates.data.map((r) => [r.id, r]));
   const [pricing, setPricing] = useState<string | null>(null);
-  const setState = (path: string, state: State) => updateDoc(doc(db, path), { state, updatedAt: serverTimestamp(), updatedBy: me.uid, ...(state === 'disabled' ? { disabledAt: serverTimestamp() } : {}) });
+  const setState = (path: string, state: State) => updateDoc(dref(path), { state, updatedAt: serverTimestamp(), updatedBy: me.uid, ...(state === 'disabled' ? { disabledAt: serverTimestamp() } : {}) });
   const kinds = [...new Set(catalog.data.map((c) => c.kind))];
   const current = (r?: Rate) => { const t = todayInBusinessTz(); return [...(r?.priceVersions ?? [])].filter((v) => v.effective <= t).sort((a, b) => b.effective.localeCompare(a.effective))[0]; };
   return (
@@ -151,7 +151,7 @@ function PriceSheet({ id, rate, onClose }: { id: string; rate: Rate; onClose: ()
         const cents = parseDollars(amount);
         if (effective < todayInBusinessTz()) { setErr('A new price cannot start in the past. Existing charges keep their price.'); return; }
         const versions = [...rate.priceVersions.filter((v) => v.effective !== effective), { id: `v${rate.priceVersions.length + 1}_${effective}`, effective, cents }].sort((a, b) => a.effective.localeCompare(b.effective));
-        await updateDoc(doc(db, 'catalogRates', id), { priceVersions: versions });
+        await updateDoc(dref('catalogRates', id), { priceVersions: versions });
         onClose();
       } catch (e) { setErr((e as Error).message); }
     }}>

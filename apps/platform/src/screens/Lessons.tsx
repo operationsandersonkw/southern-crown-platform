@@ -4,7 +4,7 @@ import { addDoc, collection, doc, serverTimestamp, updateDoc, where } from 'fire
 import { completeLesson, reverseLessonSettlement, todayInBusinessTz } from '@sce/domain';
 import { db } from '../lib/firebase';
 import { useProfile } from '../lib/auth';
-import { useCol } from '../lib/data';
+import { useCol, dref, cref } from '../lib/data';
 import { useCommand } from '../lib/commands';
 import { useAccounts, useCatalog, useHorses, useRiders, type LessonDoc } from '../lib/lookups';
 import { addDays, Badge, Card, Empty, Field, Page, prettyDate, Segmented, Select, TextArea } from '../ui/kit';
@@ -30,7 +30,7 @@ export function Lessons() {
   const label = (l: LessonDoc) => `${riders.byId[l.riderId]?.name ?? 'Rider'}${l.horseId ? ` on ${horses.byId[l.horseId]?.name ?? 'horse'}` : ''}`;
   const cancel = async (l: LessonDoc & { id: string }) => {
     if (!confirm(`Cancel ${label(l)} on ${prettyDate(l.date)}? No charge is made.`)) return;
-    await updateDoc(doc(db, 'lessons', l.id), { status: 'canceled', updatedAt: serverTimestamp(), updatedBy: me.uid });
+    await updateDoc(dref('lessons', l.id), { status: 'canceled', updatedAt: serverTimestamp(), updatedBy: me.uid });
   };
   const reverse = async (l: LessonDoc & { id: string }) => {
     const reason = prompt('Why is this lesson being corrected? (kept in the audit history)');
@@ -96,7 +96,7 @@ export function LessonForm() {
     if (!f.accountId || !f.riderId || !typeId) return;
     setBusy(true);
     try {
-      const ref = await addDoc(collection(db, 'lessons'), {
+      const ref = await addDoc(cref('lessons'), {
         accountId: f.accountId, riderId: f.riderId, horseId: f.horseId || null, lessonTypeId: typeId, date: f.date, time: f.time, notes: f.notes.trim(),
         status: 'scheduled', createdAt: serverTimestamp(), createdBy: me.uid,
       });

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { cref } from '../lib/data';
 import { useProfile } from '../lib/auth';
 import { balanceDue, useAccounts, useSummaries } from '../lib/lookups';
 import { Badge, Card, Empty, Field, Money, Page, Segmented, TextArea } from '../ui/kit';
@@ -47,12 +48,12 @@ export function ClientForm() {
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true);
     try {
-      const ref = await addDoc(collection(db, 'accounts'), {
+      const ref = await addDoc(cref('accounts'), {
         name: f.name.trim(), type, status: 'active', billingContact: { name: f.contactName.trim() || f.name.trim(), phone: f.phone.trim(), email: f.email.trim() },
         contacts: [], notes: f.notes.trim(), tags: [], createdAt: serverTimestamp(), createdBy: me.uid,
       });
       const rider = f.firstRider.trim() || (type === 'individual' ? f.name.trim() : '');
-      if (rider) await addDoc(collection(db, 'riders'), { accountId: ref.id, name: rider, active: true, createdAt: serverTimestamp(), createdBy: me.uid });
+      if (rider) await addDoc(cref('riders'), { accountId: ref.id, name: rider, active: true, createdAt: serverTimestamp(), createdBy: me.uid });
       nav(`/clients/${ref.id}`, { replace: true });
     } finally { setBusy(false); }
   };

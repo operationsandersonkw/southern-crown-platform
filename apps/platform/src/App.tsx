@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { CommandProvider } from './lib/commands';
@@ -18,8 +19,10 @@ import { Services, SettingsHome, SettingsSection } from './screens/Settings';
 
 function Ready() {
   const onboarding = useDocData<{ welcomed?: boolean }>('settings/onboarding');
+  // Stay on Welcome until setup is confirmed by the server, not just applied locally.
+  const [settingUp, setSettingUp] = useState(false);
   if (onboarding.loading) return <Loading />;
-  if (!onboarding.data?.welcomed) return <Welcome onDone={() => {}} />;
+  if (!onboarding.data?.welcomed || settingUp) return <Welcome onBusy={setSettingUp} />;
   return (
     <CommandProvider>
       <Routes>

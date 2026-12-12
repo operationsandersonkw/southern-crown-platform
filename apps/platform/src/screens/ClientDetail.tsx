@@ -7,7 +7,7 @@ import {
 } from '@sce/domain';
 import { db } from '../lib/firebase';
 import { useProfile } from '../lib/auth';
-import { useCol, useDocData, type Row } from '../lib/data';
+import { useCol, useDocData, type Row, cref } from '../lib/data';
 import { useCommand } from '../lib/commands';
 import { useModules } from '../lib/modules';
 import { balanceDue, useCatalog, useHorses, useRiders, type Account, type LessonDoc, type Summary } from '../lib/lookups';
@@ -117,7 +117,7 @@ export function ClientDetail() {
 function RiderSheet({ accountId, uid, onClose }: { accountId: string; uid: string; onClose: () => void }) {
   const [name, setName] = useState('');
   return (
-    <FormSheet title="Add rider" submitLabel="Save" onClose={onClose} onSubmit={async () => { if (!name.trim()) return; await addDoc(collection(db, 'riders'), { accountId, name: name.trim(), active: true, createdAt: serverTimestamp(), createdBy: uid }); onClose(); }}>
+    <FormSheet title="Add rider" submitLabel="Save" onClose={onClose} onSubmit={async () => { if (!name.trim()) return; await addDoc(cref('riders'), { accountId, name: name.trim(), active: true, createdAt: serverTimestamp(), createdBy: uid }); onClose(); }}>
       <Field label="Rider name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} autoFocus />
     </FormSheet>
   );

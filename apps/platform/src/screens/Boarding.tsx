@@ -5,7 +5,7 @@ import { EngineError, formatCents, lastDayOfMonth, parseDollars, runBoardForAcco
 import { commitPlan, FirestoreReader } from '@sce/data';
 import { auth, db } from '../lib/firebase';
 import { useProfile } from '../lib/auth';
-import { newId, useCol, useDocData, type Row } from '../lib/data';
+import { newId, useCol, useDocData, type Row, dref, cref, getDataRoot } from '../lib/data';
 import { useCommand } from '../lib/commands';
 import { useAccounts, useCatalog, useHorses } from '../lib/lookups';
 import { Badge, Card, Empty, Field, Page, prettyDate, Select } from '../ui/kit';
@@ -65,10 +65,10 @@ function AssignmentSheet({ uid, existing, onClose }: { uid: string; existing: As
     const cid = newId();
     const { writeBatch } = await import('firebase/firestore');
     const b = writeBatch(db);
-    b.set(doc(db, 'commands', cid), { type: existing ? 'editBoardAssignment' : 'addBoardAssignment', actorUid: uid, at: serverTimestamp(), reads: 0, summary: `${horses.byId[data.horseId]?.name}: board terms` });
-    b.set(doc(db, 'auditLog', cid), { actorUid: uid, at: serverTimestamp(), action: existing ? 'editBoardAssignment' : 'addBoardAssignment', summary: JSON.stringify(data).slice(0, 500) });
-    if (existing) b.update(doc(db, 'boardAssignments', existing.id), { ...data, commandId: cid, updatedAt: serverTimestamp(), updatedBy: uid });
-    else b.set(doc(collection(db, 'boardAssignments')), { ...data, commandId: cid, createdAt: serverTimestamp(), createdBy: uid });
+    b.set(dref('commands', cid), { type: existing ? 'editBoardAssignment' : 'addBoardAssignment', actorUid: uid, at: serverTimestamp(), reads: 0, summary: `${horses.byId[data.horseId]?.name}: board terms` });
+    b.set(dref('auditLog', cid), { actorUid: uid, at: serverTimestamp(), action: existing ? 'editBoardAssignment' : 'addBoardAssignment', summary: JSON.stringify(data).slice(0, 500) });
+    if (existing) b.update(dref('boardAssignments', existing.id), { ...data, commandId: cid, updatedAt: serverTimestamp(), updatedBy: uid });
+    else b.set(doc(cref('boardAssignments')), { ...data, commandId: cid, createdAt: serverTimestamp(), createdBy: uid });
     try { await b.commit(); onClose(); } catch (e) { setErr(`Not saved: ${(e as Error).message}`); }
   };
   return (
@@ -105,8 +105,8 @@ export function BoardBatch() {
     setBatch({ done: 0, total: todo.length, log });
     for (const [i, accountId] of todo.entries()) {
       try {
-        const plan = await runBoardForAccount({ reader: new FirestoreReader(db), commandId: newId(), actorUid: auth.currentUser!.uid, today }, { month, accountId });
-        await commitPlan(db, plan);
+        const plan = await runBoardForAccount({ reader: new FirestoreReader(db, getDataRoot()), commandId: newId(), actorUid: auth.currentUser!.uid, today }, { month, accountId });
+        await commitPlan(db, plan, getDataRoot());
         log.push(`${accounts.byId[accountId]?.name}: drafted ${formatCents(plan.effects.receivableCents)}`);
       } catch (e) {
         log.push(`${accounts.byId[accountId]?.name}: ${e instanceof EngineError ? e.message : 'not done, try again'}`);

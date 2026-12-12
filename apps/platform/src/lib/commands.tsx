@@ -7,7 +7,7 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 import { adjustHorseUseCredit, EngineError, formatCents, StalePreviewError, todayInBusinessTz, type Ctx as EngineCtx, type PostingPlan, type PreviewLine } from '@sce/domain';
 import { commitPlan, FirestoreReader } from '@sce/data';
 import { db, auth } from './firebase';
-import { newId } from './data';
+import { newId, getDataRoot } from './data';
 import { PreviewSheet } from '../ui/PreviewSheet';
 
 type Fn<I> = (ctx: EngineCtx, input: I) => Promise<PostingPlan>;
@@ -23,7 +23,7 @@ export function CommandProvider({ children }: { children: ReactNode }) {
 
   const run = useCallback(async <I,>(title: string, fn: Fn<I>, input: I): Promise<boolean> => {
     const commandId = newId();
-    const build = () => fn({ reader: new FirestoreReader(db), commandId, actorUid: auth.currentUser!.uid, today: todayInBusinessTz() }, input);
+    const build = () => fn({ reader: new FirestoreReader(db, getDataRoot()), commandId, actorUid: auth.currentUser!.uid, today: todayInBusinessTz() }, input);
     setError(null);
     try {
       const plan = await build();
@@ -38,7 +38,7 @@ export function CommandProvider({ children }: { children: ReactNode }) {
     if (!pending) return;
     setBusy(true);
     try {
-      await commitPlan(db, pending.plan);
+      await commitPlan(db, pending.plan, getDataRoot());
       pending.resolve(true);
       setPending(null);
       const action = pending.plan.preview.find((l) => l.action)?.action;

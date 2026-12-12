@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { GoogleAuthProvider, sendEmailVerification, signInWithEmailAndPassword, signInWithPopup, sendPasswordResetEmail } from 'firebase/auth';
+import { browserPopupRedirectResolver, GoogleAuthProvider, sendEmailVerification, signInWithEmailAndPassword, signInWithPopup, sendPasswordResetEmail } from 'firebase/auth';
 import { auth, signOutAndClear } from '../lib/firebase';
 import { acceptInvitation, useAuth } from '../lib/auth';
 import { isDemo } from '../lib/env';
@@ -24,7 +24,7 @@ export function SignIn() {
   const [password, setPassword] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const google = async () => { setMsg(null); try { await signInWithPopup(auth, new GoogleAuthProvider()); } catch (e) { setMsg(friendly((e as { code: string }).code)); } };
+  const google = async () => { setMsg(null); try { await signInWithPopup(auth, new GoogleAuthProvider(), browserPopupRedirectResolver); } catch (e) { setMsg(friendly((e as { code: string }).code)); } };
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setMsg(null);
     try { await signInWithEmailAndPassword(auth, email.trim(), password); } catch (err) { setMsg(friendly((err as { code: string }).code)); } finally { setBusy(false); }

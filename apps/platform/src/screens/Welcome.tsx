@@ -1,28 +1,19 @@
 import { useState } from 'react';
-import { doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
-import { seedDocs } from '@sce/domain';
-import { db } from '../lib/firebase';
 import { useProfile } from '../lib/auth';
+import { seedConfiguration, setupErrorMessage } from '../lib/setup';
 
 /** First run (§30): warm welcome, then default configuration written once. Never publishes anything. */
-export function Welcome({ onDone }: { onDone: () => void }) {
+export function Welcome({ onBusy }: { onBusy: (busy: boolean) => void }) {
   const me = useProfile();
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const first = me.displayName.split(' ')[0];
   const start = async () => {
-    setBusy(true); setErr(null);
-    try {
-      const docs = seedDocs();
-      const b = writeBatch(db);
-      for (const d of docs) {
-        // Never overwrite configuration that already exists.
-        if ((await getDoc(doc(db, d.path))).exists()) continue;
-        b.set(doc(db, d.path), d.path === 'settings/onboarding' ? { ...d.data, welcomed: true, welcomedAt: serverTimestamp() } : d.data);
-      }
-      await b.commit();
-      onDone();
-    } catch (e) { setErr(`Setup did not finish: ${(e as Error).message}. Nothing partial was saved; please try again.`); } finally { setBusy(false); }
+    setBusy(true); onBusy(true); setErr(null);
+    try { await seedConfiguration(setStep); }
+    catch (e) { setErr(setupErrorMessage(e)); }
+    finally { setBusy(false); setStep(''); onBusy(false); }
   };
   return (
     <div className="gate"><div className="gate-card">
@@ -32,10 +23,11 @@ export function Welcome({ onDone }: { onDone: () => void }) {
       {me.role === 'owner' ? (
         <>
           <p className="muted small">We will start with suggested lesson, package and boarding settings. Every price and option can be changed in Settings, and nothing is published to the website.</p>
-          <button className="btn btn-primary btn-block" onClick={start} disabled={busy}>{busy ? 'Setting up…' : 'Get started'}</button>
+          <button className="btn btn-primary btn-block" onClick={start} disabled={busy}>{busy ? 'Setting up…' : err ? 'Try again' : 'Get started'}</button>
+          {busy && step && <p className="muted small" role="status" aria-live="polite">{step}…</p>}
         </>
       ) : <p className="muted">The owner needs to finish first-time setup before you can continue.</p>}
-      {err && <p className="notice">{err}</p>}
+      {err && <p className="notice" role="alert">{err}</p>}
     </div></div>
   );
 }

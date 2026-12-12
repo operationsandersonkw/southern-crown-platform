@@ -62,7 +62,13 @@ try {
   S('welcome and first-run setup');
   await page.getByText('Welcome, Esther!').waitFor();
   await shot('02-welcome');
+  // Offline first: a clear message and a retry, never an endless spinner.
+  await ctx.setOffline(true);
   await page.getByRole('button', { name: 'Get started' }).click();
+  await page.getByRole('alert').filter({ hasText: /connection|too long/i }).waitFor({ timeout: 40000 });
+  await shot('02b-welcome-offline');
+  await ctx.setOffline(false);
+  await page.getByRole('button', { name: 'Try again' }).click();
   await page.getByText(/Good (morning|afternoon|evening), Esther/).waitFor();
 
   S('add family client');

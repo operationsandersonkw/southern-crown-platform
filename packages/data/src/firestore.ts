@@ -23,14 +23,18 @@ import { EngineError, SERVER_TIME, StalePreviewError, type Doc, type Filter, typ
 const revOf = (d: DocumentData | undefined) => (typeof d?.rev === 'number' ? d.rev : 0);
 const idOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
+/**
+ * `root` places all engine data under a prefix (e.g. 'visitors/{uid}/' for an isolated demo visitor).
+ * Plans always carry logical paths ('charges/x'); only the adapter adds the prefix.
+ */
 export class FirestoreReader implements Reader {
-  constructor(private db: Firestore) {}
+  constructor(private db: Firestore, private root = '') {}
   async get<T>(path: string): Promise<Doc<T> | null> {
-    const s = await getDoc(doc(this.db, path));
+    const s = await getDoc(doc(this.db, this.root + path));
     return s.exists() ? { path, id: s.id, data: s.data() as T, rev: revOf(s.data()) } : null;
   }
   async query<T>(col: string, filters: Filter[]): Promise<Doc<T>[]> {
-    const q = query(collection(this.db, col), ...filters.map(([f, op, v]) => where(f, op, v)));
+    const q = query(collection(this.db, this.root + col), ...filters.map(([f, op, v]) => where(f, op, v)));
     const snap = await getDocs(q);
     return snap.docs.map((s) => ({ path: `${col}/${s.id}`, id: s.id, data: s.data() as T, rev: revOf(s.data()) }))
       .sort((a, b) => a.path.localeCompare(b.path));
@@ -41,14 +45,12 @@ function materialize(data: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v === SERVER_TIME ? serverTimestamp() : v]));
 }
 
-export async function commitPlan(db: Firestore, plan: PostingPlan): Promise<void> {
+export async function commitPlan(db: Firestore, plan: PostingPlan, root = ''): Promise<void> {
   await runTransaction(db, async (tx) => {
-    const paths = new Set<string>([...plan.reads.map((r) => r.path), ...plan.writes.filter((w) => w.op !== 'increment').map((w) => w.path)]);
-    const current = new Map<string, DocumentData | null>();
-    for (const p of paths) {
-      const s = await tx.get(doc(db, p));
-      current.set(p, s.exists() ? s.data() : null);
-    }
+    const paths = [...new Set<string>([...plan.reads.map((r) => r.path), ...plan.writes.filter((w) => w.op !== 'increment').map((w) => w.path)])];
+    // All re-reads are issued together: one network round trip instead of one per document.
+    const snaps = await Promise.all(paths.map((p) => tx.get(doc(db, root + p))));
+    const current = new Map<string, DocumentData | null>(paths.map((p, i) => [p, snaps[i]!.exists() ? snaps[i]!.data() : null]));
     const stale = plan.reads.filter((r) => {
       const cur = current.get(r.path);
       return (cur ? revOf(cur) : null) !== r.rev;
@@ -63,7 +65,7 @@ export async function commitPlan(db: Firestore, plan: PostingPlan): Promise<void
       }
     }
     for (const w of plan.writes) {
-      const ref = doc(db, w.path);
+      const ref = doc(db, root + w.path);
       if (w.op === 'create') tx.set(ref, materialize(w.data));
       else if (w.op === 'update') tx.update(ref, materialize(w.data));
       else tx.set(ref, { ...Object.fromEntries(Object.entries(w.data).map(([k, v]) => [k, increment(v as number)])), commandId: plan.commandId }, { merge: true });

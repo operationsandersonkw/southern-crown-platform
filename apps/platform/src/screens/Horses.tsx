@@ -4,7 +4,7 @@ import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/fi
 import { formatCents, parseDollars } from '@sce/domain';
 import { db } from '../lib/firebase';
 import { useProfile } from '../lib/auth';
-import { useDocData } from '../lib/data';
+import { useDocData, dref, cref } from '../lib/data';
 import { useAccounts, useHorses, type Horse } from '../lib/lookups';
 import { Badge, Card, Empty, Field, Page, Select, TextArea } from '../ui/kit';
 
@@ -45,8 +45,8 @@ export function HorseForm() {
       lessonUse: { eligible: f.eligible, creditEligible: isPrivate && f.credit, compensationCentsOverride: f.override ? parseDollars(f.override) : null },
       careNotes: f.notes.trim(), status: f.archived ? 'archived' : 'active', updatedAt: serverTimestamp(), updatedBy: me.uid,
     };
-    if (id) await updateDoc(doc(db, 'horses', id), data);
-    else await addDoc(collection(db, 'horses'), { ...data, createdAt: serverTimestamp(), createdBy: me.uid });
+    if (id) await updateDoc(dref('horses', id), data);
+    else await addDoc(cref('horses'), { ...data, createdAt: serverTimestamp(), createdBy: me.uid });
     nav('/horses', { replace: true });
   };
   return (

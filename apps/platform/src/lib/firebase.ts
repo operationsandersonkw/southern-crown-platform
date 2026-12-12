@@ -4,7 +4,7 @@
  * No Analytics, no Storage.
  */
 import { initializeApp } from 'firebase/app';
-import { connectAuthEmulator, getAuth, browserLocalPersistence, browserSessionPersistence, setPersistence } from 'firebase/auth';
+import { browserLocalPersistence, browserSessionPersistence, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
 import { clearIndexedDbPersistence, connectFirestoreEmulator, initializeFirestore, memoryLocalCache, persistentLocalCache, persistentSingleTabManager, terminate } from 'firebase/firestore';
 import { ENV, firebaseConfig, isEmulator } from './env';
 
@@ -12,9 +12,12 @@ const TRUST_KEY = `sce:${ENV}:trustedDevice`;
 export const isTrustedDevice = () => localStorage.getItem(TRUST_KEY) === 'yes';
 
 export const app = initializeApp(firebaseConfig, `sce-${ENV}`);
-export const auth = getAuth(app);
-// Untrusted devices keep the session only for this browser tab session.
-void setPersistence(auth, isTrustedDevice() ? browserLocalPersistence : browserSessionPersistence);
+// Persistence is chosen up front (no async switch at start-up). The Google popup helper is NOT
+// preloaded here; it is passed only when someone taps "Continue with Google" (faster start).
+//  - business: untrusted devices keep the session only for this browser tab session (D37)
+//  - demo: visitors stay signed in so they come back to their own fictional data
+const remember = ENV !== 'business' || isTrustedDevice();
+export const auth = initializeAuth(app, { persistence: remember ? [indexedDBLocalPersistence, browserLocalPersistence] : [browserSessionPersistence] });
 export const db = initializeFirestore(app, {
   // Offline cache is off unless the owner marks this device as trusted (D37).
   localCache: isTrustedDevice() ? persistentLocalCache({ tabManager: persistentSingleTabManager({}) }) : memoryLocalCache(),
