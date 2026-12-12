@@ -1,6 +1,5 @@
 {
   "projects": {
-    "default": "sce-demo-2026",
     "business": "sce-platform",
     "website": "southern-crown-equestrian",
     "demo": "sce-demo-2026"

@@ -43,6 +43,8 @@ export interface PreviewLine {
   amountCents?: number;
   units?: number;
   kind?: 'charge' | 'cash' | 'noncash' | 'credit' | 'info' | 'warning';
+  /** A follow-up the interface offers as a button (always a separate, audited command). */
+  action?: { type: 'horseUseAdjustment'; accountId: string; amountCents: number; reason: string };
 }
 
 export interface Effects {

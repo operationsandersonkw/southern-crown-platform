@@ -36,9 +36,12 @@ jobs:
             demo)     echo "project=sce-demo-2026" >> "$GITHUB_OUTPUT"; echo "num=305091155527" >> "$GITHUB_OUTPUT"; echo "config=firebase.json" >> "$GITHUB_OUTPUT";;
             business) echo "project=sce-platform" >> "$GITHUB_OUTPUT"; echo "num=1027314633043" >> "$GITHUB_OUTPUT"; echo "config=firebase.json" >> "$GITHUB_OUTPUT";;
             website)  echo "project=southern-crown-equestrian" >> "$GITHUB_OUTPUT"; echo "num=525952239413" >> "$GITHUB_OUTPUT"; echo "config=firebase.website.json" >> "$GITHUB_OUTPUT";;
+            *) echo "::error::No Firebase environment selected. Deployment refused."; exit 1;;
           esac
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: projects/${{ steps.sel.outputs.num }}/locations/global/workloadIdentityPools/github/providers/github
           service_account: deployer@${{ steps.sel.outputs.project }}.iam.gserviceaccount.com
+      - name: Refuse anything but an explicit project
+        run: test -n "${{ steps.sel.outputs.project }}" || { echo "::error::No project"; exit 1; }
       - run: npx firebase deploy --non-interactive --config ${{ steps.sel.outputs.config }} --project ${{ steps.sel.outputs.project }} --only firestore:rules,firestore:indexes

@@ -369,6 +369,21 @@ describe('board', () => {
     checkInvariants();
   });
 
+  it('a correction below applied horse-use credit names the credit and offers an auditable adjustment', async () => {
+    await run(adjustHorseUseCredit, { accountId: 'acc2', amountCents: 50000, day: '2027-01-01', reason: 'Grant' });
+    const plan = await run(runBoardForAccount, { month: '2027-01', accountId: 'acc2' });
+    const inv = plan.writes.find((w) => w.path.startsWith('invoices/'))!.path.split('/')[1]!;
+    await run(finalizeInvoice, { invoiceId: inv, snapshot: {} });
+    const corr = await run(correctBoardCharge, { chargeId: 'board_a1_2027-01_r0', newAmountCents: 40000, reason: 'Horse left early' });
+    const warn = corr.preview.filter((l) => l.kind === 'warning');
+    expect(warn[0]!.label).toMatch(/500\.00 was applied/);
+    expect(warn[1]!.action).toEqual({ type: 'horseUseAdjustment', accountId: 'acc2', amountCents: 10000, reason: 'Board 2027-01 corrected below applied horse-use credit' });
+    await run(adjustHorseUseCredit, { accountId: 'acc2', amountCents: warn[1]!.action!.amountCents, day: TODAY, reason: warn[1]!.action!.reason });
+    expect(position('acc2').horseUseCents).toBe(10000);
+    expect(store.all<{ action: string }>('auditLog').some((a) => a.action === 'adjustHorseUseCredit')).toBe(true);
+    checkInvariants();
+  });
+
   it('a correction before finalizing replaces the charge on the draft with revision r1', async () => {
     const plan = await run(runBoardForAccount, { month: '2027-01', accountId: 'acc2' });
     const inv = plan.writes.find((w) => w.path.startsWith('invoices/'))!.path.split('/')[1]!;

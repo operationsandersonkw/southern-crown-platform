@@ -1,139 +1,173 @@
-# Assignment 1 for Katie: Custodian Account, Firebase Projects, GitHub
+# Setup Checklist for Katie
 
-Time: about 45–60 minutes. Use a computer, not a phone.
-
-**Never send me passwords, backup codes or recovery codes.** Everything I ask you to send at the end is safe to share; Firebase web configs are public by design.
+**Never paste passwords, backup codes, recovery codes or service-account keys into any chat (including this one or ChatGPT).** Nothing below needs them. Firebase web configs, project IDs and project numbers are not secrets.
 
 ---
 
-## Part A: Custodian Google account (about 10 min)
-1. Open a **new private/incognito browser window**, so the work stays separate from your personal and company accounts.
-2. Go to **accounts.google.com/signup** and choose **For my personal use**.
-3. Enter:
-   - First name `SCE Platform`, last name `Build`
-   - Your own birthday (you are creating this account as yourself)
-   - Username: something neutral, such as `sce.platform.build` (add digits if it's taken)
+## Assignment 1: Custodian account, Firebase projects, GitHub ✅ Done (Dec 12)
+- Custodian Google account: southerncrownplatform@gmail.com (owns all three Firebase projects).
+- Firebase projects, all on Spark, Firestore Standard, default database, us-east1, production-mode rules, Hosting not set up:
 
-   Don't use Esther's name, and don't use anything that suggests the account is Esther's.
-4. Create a **strong, unique password** and save it in your password manager.
-5. Recovery phone and email: use **your own personal** phone number. This is temporary; it changes at handoff. Don't use an Anderson Real Estate Group email.
-6. Go to **myaccount.google.com/security**:
-   1. Turn on **2-Step Verification**.
-   2. Add a **passkey** (your computer or phone) or a **security key**.
-   3. Under 2-Step Verification, open **Backup codes**, generate them, and store them offline (in your password manager or on paper).
-7. Don't add any payment method anywhere, ever.
+  | Purpose | Project ID | Project number | Sign-in |
+  |---|---|---|---|
+  | Business platform | `sce-platform` | 1027314633043 | Google (email/password for the owner, if enabled) |
+  | Public website | `southern-crown-equestrian` | 525952239413 | Google only |
+  | Demo | `sce-demo-2026` | 305091155527 | Google and email/password |
 
-## Part B: Three Firebase projects (about 25 min)
-Stay in the same private window, signed in as the custodian. Go to **console.firebase.google.com**.
-
-Repeat these steps for each of the three projects:
-
-| | Project name | Project ID to request | Web app nickname |
-|---|---|---|---|
-| 1 | `SCE Business` | `sce-business-<4 digits>` (e.g. `sce-business-2026`) | `admin` |
-| 2 | `SCE Website` | `southern-crown-equestrian` (if taken: `southerncrown-equestrian`, then `sce-website-2026`) | `site` |
-| 3 | `SCE Demo` | `sce-demo-<4 digits>` | `demo-admin` |
-
-The website project ID becomes the temporary public address (`<id>.web.app`) and **can never be changed**, so it's worth getting a tidy one. A custom domain can be added later.
-
-**B1. Create the project**
-1. Click **Create a project**, then type the project name.
-2. Under the name, click the project ID, edit it to the ID above, and continue.
-3. Accept the Firebase terms. You're accepting them as yourself, the builder, which is correct.
-4. **Google Analytics: turn OFF.**
-5. If offered **Gemini in Firebase** or AI assistance: choose **No / Not now**.
-6. Click **Create project** and wait.
-
-The plan shown must be **Spark (no-cost)**. If any screen ever offers **Upgrade** or **Blaze**, or asks for a billing account, **stop** and tell me.
-
-**B2. Authentication**
-1. Go to **Build → Authentication → Get started → Sign-in method**.
-2. Enable **Google**. Set the support email to the custodian Gmail, then Save.
-3. Projects 1 and 3 only: also enable **Email/Password** (the first toggle only; leave "Email link" off).
-4. Don't enable Anonymous, Phone, or anything else.
-
-**B3. Firestore database**
-1. Go to **Build → Firestore Database → Create database**.
-2. If asked for an edition, choose **Standard**.
-3. Database ID: leave it as `(default)`.
-4. Location: **`us-east1` (South Carolina)**, the closest region to Georgia. **This choice is permanent.** Use the same location for all three projects.
-5. Choose **Start in production mode** (deny all). I'll deploy the real security rules.
-6. Click **Create**.
-
-**B4. Register the web app**
-1. Go to **Project Overview** (house icon) → **Add app** → **Web** (`</>`).
-2. Nickname: from the table above. **Leave "Also set up Firebase Hosting" unchecked.**
-3. Click **Register app**. The page shows a `firebaseConfig = { ... }` block. **Copy that block** into a text file, labeled with the project name.
-4. Click **Continue to console**. Skip any "install the SDK" or CLI steps; I handle those.
-
-Don't open **Storage**, **Functions** or **Extensions**. They would prompt for an upgrade.
-
-## Part C: GitHub (about 10 min)
-1. In the same private window, sign up at **github.com/signup** using the custodian Gmail.
-   - Username: neutral, for example `sce-platform-build`.
-   - Free plan.
-2. Go to **Settings → Password and authentication** and turn on **two-factor authentication** (passkey or authenticator app). Save the recovery codes offline.
-3. Click **+ → New repository**:
-   - Name: `southern-crown-platform`
-   - **Private**
-   - No README, no .gitignore, no license
-4. Give this Claude session access:
-   1. Go to **claude.ai/connect-github** and connect the **custodian** GitHub account.
-   2. Install the Claude GitHub App on **only** the `southern-crown-platform` repository.
-
-   If claude.ai is signed in to your normal account, that's fine. The GitHub side is what must be the custodian account.
-
-## Part D: Send me (in this chat)
-1. The three **project IDs** you ended up with.
-2. The three **firebaseConfig** blocks. These are public identifiers, not secrets.
-3. The GitHub **username/repository** name.
-4. Confirmation that all three projects show **Spark** and no billing account was requested.
-5. Anything that didn't match these instructions. Screens change, so tell me what you saw.
-
-## Coming later (not now)
-- **Assignment 2 (deployment, about 15 min)**: run a short set of commands in Google Cloud Shell as the custodian. They set up keyless GitHub Actions deployment (Workload Identity Federation) with deploy-only permissions. I'll send exact commands once the first build is ready.
-- **Assignment 3**: the website project's publisher allowlist entry (one console edit).
-- **Mobile review**: optional Android Studio emulator setup, with instructions when we reach the first preview.
-
+- GitHub: private repository `operationsandersonkw/southern-crown-platform`. Claude has read and write access to this repository only.
+- 2-step verification: deferred during development. **Required before any real client or financial data** (Part F).
 
 ---
-# Assignment 2 for Katie: secure the Firebase projects before any real data (about 30 min)
 
-Status Dec 12: I verified, read-only, that all three projects exist, Firestore is live and currently **denies all access** (safe), Auth authorized domains are only `localhost`, `*.firebaseapp.com` and `*.web.app`, and **no Cloud Storage bucket exists** (good: Storage is not used). I also found that the **API keys are not yet restricted** (step 2).
+## Assignment 2: Secure the projects and enable keyless deploys (about 30–40 min)
 
-## 1. Keyless deploy access (Cloud Shell, once per project)
-Signed in as southerncrownplatform@gmail.com:
-1. On GitHub, open `deploy/setup-wif.sh` on branch `claude/build` (after step 5, on `main`), click **Copy raw file**.
-2. Open https://shell.cloud.google.com, run `nano setup-wif.sh`, paste, press Ctrl+O, Enter, Ctrl+X.
-3. Run these one at a time:
+Status Dec 12, checked read-only by Claude:
+- All three Firestore databases exist and currently **deny all access**. That is safe; nothing can be read or written until the approved rules are deployed.
+- Sign-in is only allowed from `localhost`, `*.firebaseapp.com` and `*.web.app`.
+- No Cloud Storage bucket exists. Good: Storage is not used.
+- **The three API keys are not restricted yet** (Part C).
+
+Do the parts in order. Use a computer, in a private or incognito window signed in **only** as southerncrownplatform@gmail.com.
+
+---
+
+### Part A: Confirm the basics (5 min, console only)
+Go to https://console.firebase.google.com. For **each** of the three projects:
+1. Click the gear icon, then **Usage and billing**, then the **Details & settings** tab. The plan must say **Spark**. If any project says Blaze, stop and tell Claude.
+2. Go to **Firestore Database**. The location shown must be **us-east1**. If it shows anything else, tell Claude.
+3. Go to **Authentication**, then **Sign-in method**:
+   - `southern-crown-equestrian`: only **Google** is enabled.
+   - `sce-demo-2026`: **Google** and **Email/Password** are enabled.
+   - `sce-platform`: **Google** is enabled. Email/Password may be enabled.
+
+Write down anything that does not match and send it to Claude.
+
+---
+
+### Part B: Keyless deploy access, in Google Cloud Shell (about 20 min)
+
+This creates, in each project, a service account named `deployer` that can **only** deploy security rules, indexes and (later) website hosting. It cannot read or change client data or user accounts. **No key file is ever created.** Only GitHub Actions running from this repository's `main` branch can use it. It turns on four free Google APIs. **None of this enables billing.**
+
+You will repeat steps B2–B10 three times, once per project, in this order: `sce-demo-2026`, then `sce-platform`, then `southern-crown-equestrian`.
+
+**B1. Open Cloud Shell.** Go to https://shell.cloud.google.com. Make sure the account in the top-right is southerncrownplatform@gmail.com. If asked to authorize Cloud Shell, click **Authorize**.
+
+> If Cloud Shell disconnects or restarts at any point, the variables are lost: start again at B2 for the project you were on. Every step is safe to repeat. If something "already exists", that is fine.
+
+**B2. Choose the project.** For the first round, paste exactly:
 ```bash
-bash setup-wif.sh sce-demo-2026
+PROJECT=sce-demo-2026
 ```
+(Second round: `PROJECT=sce-platform`. Third round: `PROJECT=southern-crown-equestrian`.)
+
+**B3. Set the remaining variables and select the project:**
 ```bash
-bash setup-wif.sh sce-platform
+REPO=operationsandersonkw/southern-crown-platform; gcloud config set project "$PROJECT"
 ```
+
+**B4. Look up the project number and check it:**
 ```bash
-bash setup-wif.sh southern-crown-equestrian
+NUM=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)'); echo "$PROJECT = $NUM"
 ```
-What it does: creates a `deployer` service account with **deploy-only roles** (Firebase Rules Admin, Cloud Datastore Index Admin, Firebase Hosting Admin, Service Usage Consumer/Viewer, Firebase Viewer). It has no Owner/Editor rights, no access to data or users, and **no key is ever created**. Only this repository's `main` branch can use it. It enables only free APIs (IAM, IAM Credentials, STS, Firebase Rules). Nothing here enables billing.
+Expected: `sce-demo-2026 = 305091155527`, `sce-platform = 1027314633043`, `southern-crown-equestrian = 525952239413`. If it doesn't match, stop.
 
-## 2. Restrict the three API keys (Google Cloud console → APIs & Services → Credentials)
-For each project's "Browser key (auto created by Firebase)":
-- **Application restrictions → Websites:** `https://<project>.web.app/*`, `https://<project>.firebaseapp.com/*`, `http://localhost:5173/*`, `http://localhost/*`
-- **API restrictions → Restrict key:** Identity Toolkit API, Token Service API, Cloud Firestore API. (Nothing else: no Analytics, no Storage.)
-- Tell me when done; I will re-run the check that currently shows the keys are unrestricted.
+**B5. Turn on the four free APIs needed for keyless sign-in (takes up to a minute):**
+```bash
+gcloud services enable iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com firebaserules.googleapis.com
+```
 
-## 3. Firestore marker documents (console → Firestore → Start collection)
-These are deliberately set only by you, never by the app:
-- In **sce-platform**: collection `settings`, document `environment`, field `kind` (string) = `production`
-- In **sce-demo-2026**: collection `settings`, document `environment`, field `kind` = `demo`
+**B6. Create the deploy-only service account:**
+```bash
+gcloud iam service-accounts create deployer --display-name="GitHub deploy (rules/hosting only)"
+```
+If it says it already exists, continue.
 
-## 4. Turn off Analytics
-Project settings → Integrations → Google Analytics → unlink (sce-platform). The app never initializes it.
+**B7. Give it only the deploy roles (one command; it prints a few lines per role):**
+```bash
+for ROLE in roles/firebaserules.admin roles/datastore.indexAdmin roles/firebasehosting.admin roles/serviceusage.serviceUsageConsumer roles/serviceusage.serviceUsageViewer roles/firebase.viewer; do gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:deployer@$PROJECT.iam.gserviceaccount.com" --role="$ROLE" --condition=None --quiet > /dev/null && echo "granted $ROLE"; done
+```
+Expected: six lines starting with `granted`.
 
-## 5. Merge the deploy workflow into main
-On GitHub, the repository shows a "claude/build had recent pushes" banner: click **Compare & pull request**, then **Merge** (or tell me in chat that I may update `main` myself). The deploy button only appears once the workflow is on `main`. Then: GitHub → Actions → "Deploy Firestore rules" → Run workflow → `demo` first, then `business`, then `website`. I will confirm each deploy from the result.
+**B8. Create the GitHub identity pool:**
+```bash
+gcloud iam workload-identity-pools create github --location=global --display-name="GitHub Actions"
+```
 
-## 6. Before real client or financial data (not now)
-- Turn on 2-step verification for southerncrownplatform@gmail.com and your GitHub account.
-- Owner invitation for Esther and the website publisher allowlist entry: I will give exact steps when the app shell is ready (P2).
+**B9. Trust only this repository's `main` branch:**
+```bash
+gcloud iam workload-identity-pools providers create-oidc github --location=global --workload-identity-pool=github --issuer-uri="https://token.actions.githubusercontent.com" --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" --attribute-condition="assertion.repository=='$REPO' && assertion.ref=='refs/heads/main'"
+```
+
+**B10. Let that repository act as the deployer:**
+```bash
+gcloud iam service-accounts add-iam-policy-binding "deployer@$PROJECT.iam.gserviceaccount.com" --role=roles/iam.workloadIdentityUser --member="principalSet://iam.googleapis.com/projects/$NUM/locations/global/workloadIdentityPools/github/attribute.repository/$REPO"
+```
+
+**B11. Verify (safe to share the output with Claude):**
+```bash
+gcloud iam service-accounts keys list --iam-account="deployer@$PROJECT.iam.gserviceaccount.com" --managed-by=user; gcloud iam workload-identity-pools providers describe github --location=global --workload-identity-pool=github --format='value(attributeCondition)'
+```
+Expected: the key list is **empty** (`Listed 0 items.`), and the second line shows the condition naming `operationsandersonkw/southern-crown-platform` and `refs/heads/main`.
+
+Now go back to **B2** for the next project. After all three, continue to Part C.
+
+---
+
+### Part C: Restrict the three API keys (about 10 min, console)
+Go to https://console.cloud.google.com/apis/credentials. Use the project picker at the top to select each project in turn. Click the key named **Browser key (auto created by Firebase)**.
+
+1. Under **Application restrictions**, choose **Websites**, then add these four entries, replacing `PROJECT` with the project ID you are on:
+   - `https://PROJECT.web.app/*`
+   - `https://PROJECT.firebaseapp.com/*`
+   - `http://localhost:5173/*`
+   - `http://localhost/*`
+2. Under **API restrictions**, choose **Restrict key** and tick only:
+   - **Identity Toolkit API**
+   - **Token Service API**
+   - **Cloud Firestore API**
+3. Click **Save**. Changes can take up to 5 minutes.
+
+If a project has more than one key, restrict each Firebase browser key the same way, and tell Claude their names. Then tell Claude "keys restricted"; Claude re-runs the check that currently shows them as unrestricted.
+
+---
+
+### Part D: Two marker documents (5 min, console)
+These tell the app which environment it is in. The app can never write them; only you can, in the console.
+
+1. https://console.firebase.google.com → **sce-platform** → **Firestore Database** → **Start collection**.
+   - Collection ID: `settings` → Next
+   - Document ID: `environment`
+   - Field: `kind`, type **string**, value `production` → Save
+2. Same in **sce-demo-2026**, but value `demo`.
+3. Nothing in `southern-crown-equestrian`.
+
+The console is not limited by security rules, so this works before and after Part E.
+
+---
+
+### Part E: Deploy the approved security rules (after Claude confirms `main` is ready)
+Do this before anyone signs into the app with real data.
+1. Go to https://github.com/operationsandersonkw/southern-crown-platform/actions.
+2. In the left list, click **Deploy Firestore rules**, then **Run workflow** (right side).
+3. Branch: **main**. Which project: **demo**. Click **Run workflow**.
+4. Wait for the green check (about 2 minutes). If it turns red, open it and send Claude the last 20 lines of the failed step. Nothing secret appears there.
+5. Repeat for **business**, then **website**.
+
+A deployment always requires choosing a project; there is no default.
+
+---
+
+### Part F: Before real client or financial data (not now)
+1. Turn on **2-Step Verification** for southerncrownplatform@gmail.com (myaccount.google.com/security), add a passkey or security key, and store backup codes offline.
+2. Turn on 2-step verification for your GitHub account.
+3. Google Analytics: in **sce-platform**, gear icon → **Project settings** → **Integrations** → **Google Analytics** → **Unlink**, if it is linked. The app never initializes Analytics.
+4. Owner invitation for Esther and the website publisher entry: Claude will give exact steps when the app is ready to use.
+
+---
+
+## What to send Claude when you finish
+- Part A: "all match", or what differed.
+- Part B: the output of B11 for each project.
+- Part C: "keys restricted".
+- Part D: "markers set".
+- Part E: green or red for each of the three runs.

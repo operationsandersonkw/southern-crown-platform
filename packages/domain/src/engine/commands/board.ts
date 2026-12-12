@@ -7,7 +7,7 @@
 import { lastDayOfMonth, parseMonth } from '../../dates';
 import { prorateMonthly } from '../../proration';
 import { cents } from '../../money';
-import { Doc, EngineError, PostingPlan } from '../plan';
+import { Doc, EngineError, PlanBuilder, PostingPlan } from '../plan';
 import { rateAt } from '../rates';
 import type { BoardAssignment, BoardCredit, CatalogRate, Charge, CreditMemo, Invoice } from '../types';
 import { builder, bumpAccount, Ctx, financeSettings, issueMemoToInvoice, mustAccount, neutralizeCharge, nextRevisionId, P, postCharge, requireCents } from './common';
@@ -126,6 +126,7 @@ export async function correctBoardCharge(ctx: Ctx, input: { chargeId: string; ne
   } else {
     issueMemoToInvoice(b, `memo_${ctx.commandId}`, c.accountId, -diff, 'correction', `Board correction: ${input.reason}`, inv as Doc<Invoice>, [input.chargeId], base);
   }
+  await flagAppliedHorseUse(b, c, base, input.newAmountCents);
   return b.finish(`Board correction ${input.chargeId}: ${input.reason}`);
 }
 
@@ -146,4 +147,30 @@ export async function setBoardRunStatus(ctx: Ctx, input: { month: string; status
   else if (run.data.status === 'finalized') throw new EngineError('finalized', 'This month is already finalized');
   else b.update(run, { status: input.status });
   return b.finish(`Board ${input.month}: ${input.status}`);
+}
+
+/**
+ * Known limitation (docs/07): a correction does not recalculate horse-use credit
+ * already applied to that month. The preview names the affected credit and, if
+ * the board would fall below it, offers an auditable manual adjustment.
+ */
+async function flagAppliedHorseUse(b: PlanBuilder, c: Charge, base: string, newAmount: number): Promise<void> {
+  const month = c.date.slice(0, 7);
+  const applied = (await b.query<BoardCredit>('boardCredits', [['accountId', '==', c.accountId], ['kind', '==', 'applied']]))
+    .filter((e) => e.data.date.startsWith(month));
+  const appliedCents = -applied.reduce((t, e) => t + e.data.amountCents, 0);
+  if (appliedCents <= 0) return;
+  const others = (await b.query<Charge>('charges', [['accountId', '==', c.accountId], ['date', '==', c.date], ['category', '==', 'board']]))
+    .filter((x) => x.data.status !== 'void' && x.id.replace(/_r\d+$/, '') !== base)
+    .reduce((t, x) => t + x.data.amountCents, 0);
+  const newBoard = others + newAmount;
+  const excess = appliedCents - newBoard;
+  b.line({ label: `Horse-use credit of ${(appliedCents / 100).toFixed(2)} was applied to ${month} board (${applied.map((e) => e.id).join(', ')}). It is not recalculated by this correction.`, kind: 'warning' });
+  if (excess > 0) {
+    b.line({
+      label: `Board for ${month} would be ${(newBoard / 100).toFixed(2)}, less than the credit applied. Suggested: return ${(excess / 100).toFixed(2)} to the owner's horse-use balance.`,
+      kind: 'warning',
+      action: { type: 'horseUseAdjustment', accountId: c.accountId, amountCents: excess, reason: `Board ${month} corrected below applied horse-use credit` },
+    });
+  }
 }
