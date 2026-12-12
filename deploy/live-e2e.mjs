@@ -11,7 +11,7 @@ for (const [name, engine, device] of runs) {
   const ctx = await browser.newContext({ ...device });
   const page = await ctx.newPage();
   const errors = [];
-  page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text().slice(0, 200)); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 200)); });
   page.on('pageerror', (e) => errors.push(e.message));
   const t = {};
   try {

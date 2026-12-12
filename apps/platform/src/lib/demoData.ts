@@ -24,7 +24,9 @@ const monthStart = (day: string, back: number) => { const d = new Date(`${day.sl
 /** Refuses unless this is a demo or emulator build AND the database is marked as the demo (or is the emulator). */
 export async function canLoadSampleData(): Promise<{ ok: boolean; reason?: string }> {
   if (__SCE_ENV__ === 'business') return { ok: false, reason: 'Sample data is never available in the business app.' };
-  if (__SCE_ENV__ === 'demo') {
+  // A visitor sandbox exists only in the demo project (demo-only rules) and is private to the
+  // visitor, so it needs no marker. The shared top-level demo data still requires it.
+  if (__SCE_ENV__ === 'demo' && !getDataRoot().startsWith('visitors/')) {
     const marker = await getDoc(doc(db, 'settings/environment')).catch(() => null);
     if (marker?.data()?.kind !== 'demo') return { ok: false, reason: 'This database is not marked as the demo.' };
   }
