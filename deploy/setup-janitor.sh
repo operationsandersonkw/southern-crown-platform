@@ -18,4 +18,4 @@ gcloud iam service-accounts add-iam-policy-binding "$SA" --role=roles/iam.worklo
   --member="principalSet://iam.googleapis.com/projects/$NUM/locations/global/workloadIdentityPools/github/attribute.repository/$REPO" >/dev/null
 KEYS=$(gcloud iam service-accounts keys list --iam-account="$SA" --managed-by=user --format='value(name)')
 [ -z "$KEYS" ] || { echo "WARNING: user-managed keys exist on $SA - delete them"; exit 1; }
-echo "Done. Now set the GitHub repository variable DEMO_JANITOR=on to enable the daily cleanup."
+echo "Done. The daily Demo cleanup workflow will start using it automatically (GitHub → Actions → Demo cleanup → Run workflow to try a dry run now)."

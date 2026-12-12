@@ -30,7 +30,7 @@
 
 ## One-tap demo (Dec 12)
 - A visitor's demo belongs to that browser. Clearing site data, or opening the link on another device, starts a new demo.
-- Visitor demos accumulate until the daily cleanup is set up (Katie: `deploy/setup-janitor.sh`, then set the repository variable `DEMO_JANITOR=on`). Each demo is roughly 300 small documents. The free tier stores about 1 GiB, which is room for thousands of demos.
+- Visitor demos unused for 7 days are deleted automatically each night (D55), once Katie has run the one-time `deploy/setup-janitor.sh`. A demo someone is still using is kept. Each run deletes at most about 12,000 documents (roughly 40 demos) to stay inside the free daily quota; any remainder goes the next night.
 - Free-tier daily limits are shared by all visitors: about 20,000 writes per day, which is roughly 60–70 new demos a day. Past that, new demos fail with a clear message until the quota resets at midnight Pacific time. This costs nothing.
 - If sample loading is interrupted partway, Try again finishes the settings, but the sample data may be incomplete. Start over gives a complete fresh demo.
 - Until Anonymous sign-in is enabled in the demo project, visitors appear in Firebase Authentication as `v-…@visitor.invalid` accounts. Start over deletes them; the cleanup removes the rest.

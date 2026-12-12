@@ -17,6 +17,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:unit
       - run: node deploy/gen-demo-rules.mjs --check && npm run test:rules
+      - run: npm run test:janitor
       - run: npx tsc -p apps/platform --noEmit
       - run: npm run build:demo -w @sce/platform
   e2e:

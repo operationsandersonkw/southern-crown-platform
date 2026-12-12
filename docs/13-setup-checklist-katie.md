@@ -202,11 +202,15 @@ The shareable demo link already works without this: https://sce-demo-2026.web.ap
 1. **Optional: switch on Anonymous sign-in in the DEMO project only.** Firebase console → project `sce-demo-2026` → Authentication → Sign-in method → Add new provider → **Anonymous** → Enable → Save.
    - Visitors then show up as anonymous users instead of throwaway `v-…@visitor.invalid` accounts. Nothing else changes.
    - Do **not** do this in `sce-platform` or `southern-crown-equestrian`.
-2. **Daily demo cleanup** (removes visitor demos older than 7 days):
-   - Open Google Cloud Shell signed in as the custodian account, with project `sce-demo-2026` selected.
-   - Clone the repository, then run `bash deploy/setup-janitor.sh`. This creates a keyless `demo-janitor` service account that can reach only the demo project.
-   - On GitHub, go to the repository → Settings → Secrets and variables → Actions → **Variables** → New repository variable. Name `DEMO_JANITOR`, value `on`.
-   - To test it: Actions → **Demo cleanup** → Run workflow (dry run is ticked by default, so it only counts).
+2. **Daily demo cleanup: one-time access step (about 5 min).** The cleanup itself is automatic and already scheduled. It needs a demo-only key-less identity, which only the project owner can create:
+   - Open Google Cloud Shell signed in as the custodian account.
+   - Run:
+     ```
+     git clone https://github.com/operationsandersonkw/southern-crown-platform.git && bash southern-crown-platform/deploy/setup-janitor.sh
+     ```
+     (Cloud Shell may ask you to sign in to GitHub because the repository is private.)
+   - That's all. The next daily run (3:17 am Eastern) starts cleaning. To see it immediately: GitHub → Actions → **Demo cleanup** → Run workflow. Dry run is ticked by default, so it only reports what it would delete.
+   - What it deletes: visitor demos and throwaway visitor sign-ins **unused for 7 days**. Never invited users, never the shared demo records. See D55.
 
 ## What to send Claude when you finish
 - Part A: "all match", or what differed.

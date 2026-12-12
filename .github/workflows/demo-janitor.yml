@@ -1,28 +1,38 @@
-# Daily cleanup of one-tap visitor demos older than 7 days (D52). DEMO project only.
-# Off until the one-time setup (deploy/setup-janitor.sh) is done and the repository
-# variable DEMO_JANITOR is set to "on".
+# Daily cleanup of expired one-tap visitor demos (D52, D55). DEMO PROJECT ONLY.
+# Deletes only visitor sandboxes and throwaway visitor sign-ins unused for 7 days
+# (deploy/demo-janitor.mjs; proven by npm run test:janitor). Free: GitHub minutes + Spark quota.
+# Starts working by itself once deploy/setup-janitor.sh has been run once in the demo project;
+# until then it skips with a notice instead of failing.
 name: Demo cleanup
 on:
-  schedule: [{ cron: '17 8 * * *' }]
+  schedule: [{ cron: '17 8 * * *' }]   # daily, 08:17 UTC (3:17 am Eastern)
   workflow_dispatch:
     inputs:
-      dry_run: { description: Only count, type: boolean, default: true }
+      dry_run: { description: Only report what would be deleted, type: boolean, default: true }
 permissions:
   contents: read
   id-token: write
 concurrency: { group: demo-janitor, cancel-in-progress: false }
 jobs:
   clean:
-    if: github.ref == 'refs/heads/main' && vars.DEMO_JANITOR == 'on'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - uses: google-github-actions/auth@v2
+        with: { node-version: 22 }
+      - id: auth
+        continue-on-error: true
+        uses: google-github-actions/auth@v2
         with:
+          token_format: access_token
           workload_identity_provider: projects/305091155527/locations/global/workloadIdentityPools/github/providers/github
           service_account: demo-janitor@sce-demo-2026.iam.gserviceaccount.com
-      - uses: google-github-actions/setup-gcloud@v2
-      - run: node deploy/demo-janitor.mjs ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }}
+      - if: steps.auth.outcome != 'success'
+        run: echo "::notice::Demo cleanup is not set up yet (run deploy/setup-janitor.sh once in sce-demo-2026). Nothing was deleted."
+      - if: steps.auth.outcome == 'success'
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          JANITOR_PROJECT: sce-demo-2026
+        run: node deploy/demo-janitor.mjs ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }}
