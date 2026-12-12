@@ -1,0 +1,32 @@
+import { where } from 'firebase/firestore';
+import { useCol, type Row } from './data';
+
+export interface Account { name: string; type?: 'individual' | 'family'; status: string; billingContact?: { name?: string; phone?: string; email?: string }; notes?: string }
+export interface Rider { accountId: string; name: string; active: boolean; level?: string }
+export interface Horse { name: string; classifications: string[]; ownerAccountId?: string | null; lessonUse?: { eligible?: boolean; creditEligible?: boolean; compensationCentsOverride?: number | null }; status?: string; careNotes?: string }
+export interface CatalogItem { kind: string; module: string; name: string; description?: string; state: 'disabled' | 'internal' | 'public'; units?: number | null; unconfirmed?: boolean; priceVisibility?: string; publicPriceText?: string; incomeCategoryId?: string }
+export interface Summary { receivableCents?: number; unallocatedCents?: number; unappliedCreditCents?: number; lessonCredits?: number; boardCreditCents?: number }
+export interface LessonDoc { date: string; time?: string; lessonTypeId: string; accountId: string; riderId: string; horseId?: string | null; status: string; notes?: string; settlement?: { type: string } }
+
+export function useAccounts() {
+  const a = useCol<Account>('accounts');
+  const byId = Object.fromEntries(a.data.map((x) => [x.id, x])) as Record<string, Row<Account>>;
+  return { ...a, byId, active: a.data.filter((x) => x.status !== 'archived').sort((x, y) => x.name.localeCompare(y.name)) };
+}
+export function useRiders(accountId?: string) {
+  const r = useCol<Rider>('riders', accountId ? [where('accountId', '==', accountId)] : [], accountId ?? 'all');
+  return { ...r, byId: Object.fromEntries(r.data.map((x) => [x.id, x])) as Record<string, Row<Rider>> };
+}
+export function useHorses() {
+  const h = useCol<Horse>('horses');
+  return { ...h, byId: Object.fromEntries(h.data.map((x) => [x.id, x])) as Record<string, Row<Horse>>, sorted: [...h.data].sort((a, b) => a.name.localeCompare(b.name)) };
+}
+export function useCatalog(kind?: string) {
+  const c = useCol<CatalogItem>('catalog', kind ? [where('kind', '==', kind)] : [], kind ?? 'all');
+  return { ...c, usable: c.data.filter((x) => x.state !== 'disabled').sort((a, b) => a.name.localeCompare(b.name)), byId: Object.fromEntries(c.data.map((x) => [x.id, x])) as Record<string, Row<CatalogItem>> };
+}
+export function useSummaries() {
+  const s = useCol<Summary>('accountSummaries');
+  return { ...s, byId: Object.fromEntries(s.data.map((x) => [x.id, x])) as Record<string, Row<Summary>> };
+}
+export const balanceDue = (s?: Summary) => (s?.receivableCents ?? 0) - (s?.unallocatedCents ?? 0) - (s?.unappliedCreditCents ?? 0);

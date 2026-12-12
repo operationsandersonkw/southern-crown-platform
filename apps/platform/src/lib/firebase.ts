@@ -1,0 +1,40 @@
+/**
+ * One Firebase app per environment, under its own name, so the demo and the
+ * business platform never share auth state or local storage (D37).
+ * No Analytics, no Storage.
+ */
+import { initializeApp } from 'firebase/app';
+import { connectAuthEmulator, getAuth, browserLocalPersistence, browserSessionPersistence, setPersistence } from 'firebase/auth';
+import { clearIndexedDbPersistence, connectFirestoreEmulator, initializeFirestore, memoryLocalCache, persistentLocalCache, persistentSingleTabManager, terminate } from 'firebase/firestore';
+import { ENV, firebaseConfig, isEmulator } from './env';
+
+const TRUST_KEY = `sce:${ENV}:trustedDevice`;
+export const isTrustedDevice = () => localStorage.getItem(TRUST_KEY) === 'yes';
+
+export const app = initializeApp(firebaseConfig, `sce-${ENV}`);
+export const auth = getAuth(app);
+// Untrusted devices keep the session only for this browser tab session.
+void setPersistence(auth, isTrustedDevice() ? browserLocalPersistence : browserSessionPersistence);
+export const db = initializeFirestore(app, {
+  // Offline cache is off unless the owner marks this device as trusted (D37).
+  localCache: isTrustedDevice() ? persistentLocalCache({ tabManager: persistentSingleTabManager({}) }) : memoryLocalCache(),
+});
+if (isEmulator) {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+}
+
+export function setTrustedDevice(trusted: boolean): void {
+  if (trusted) localStorage.setItem(TRUST_KEY, 'yes');
+  else localStorage.removeItem(TRUST_KEY);
+}
+
+/** Sign out and remove every local trace of business data (D37). */
+export async function signOutAndClear(): Promise<void> {
+  await auth.signOut();
+  await terminate(db);
+  try { await clearIndexedDbPersistence(db); } catch { /* memory cache: nothing to clear */ }
+  setTrustedDevice(false);
+  sessionStorage.clear();
+  location.replace('/');
+}

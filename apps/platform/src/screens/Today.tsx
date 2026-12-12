@@ -1,0 +1,89 @@
+import { Link } from 'react-router-dom';
+import { where } from 'firebase/firestore';
+import { completeLesson, formatCents, invoiceStatus, todayInBusinessTz, type Invoice } from '@sce/domain';
+import { useProfile } from '../lib/auth';
+import { useCol, useDocData } from '../lib/data';
+import { useCommand } from '../lib/commands';
+import { useModules } from '../lib/modules';
+import { balanceDue, useAccounts, useHorses, useRiders, useSummaries, type LessonDoc } from '../lib/lookups';
+import { Card, Empty, Money, prettyDate } from '../ui/kit';
+
+function greeting(d = new Date()) {
+  const h = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/New_York' }).format(d));
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
+export function Today() {
+  const me = useProfile();
+  const today = todayInBusinessTz();
+  const month = today.slice(0, 7);
+  const { on } = useModules();
+  const { run } = useCommand();
+  const accounts = useAccounts();
+  const riders = useRiders();
+  const horses = useHorses();
+  const summaries = useSummaries();
+  const lessons = useCol<LessonDoc>('lessons', [where('date', '==', today)], today);
+  const pending = useCol<LessonDoc>('lessons', [where('status', '==', 'scheduled'), where('date', '<', today)], `past-${today}`);
+  const invoices = useCol<Invoice>('invoices', [where('status', '==', 'finalized')], 'fin');
+  const boardRun = useDocData<{ status: string }>(`boardRuns/${month}`);
+
+  const overdue = invoices.data.filter((i) => invoiceStatus(i, today) === 'overdue');
+  const owing = summaries.data.filter((s) => balanceDue(s) > 0).sort((a, b) => balanceDue(b) - balanceDue(a));
+  const lowCredits = summaries.data.filter((s) => (s.lessonCredits ?? 0) === 1);
+  const todays = [...lessons.data].sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''));
+  const first = me.displayName.split(' ')[0];
+  const label = (l: LessonDoc) => `${riders.byId[l.riderId]?.name ?? 'Rider'}${l.horseId ? ` on ${horses.byId[l.horseId]?.name ?? 'horse'}` : ''}`;
+
+  return (
+    <main className="page">
+      <p className="greeting">{greeting()}{first ? `, ${first}` : ''}</p>
+      <p className="muted" style={{ marginTop: 0 }}>{prettyDate(today, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+
+      {on('lessons') && (
+        <Card title="Today's lessons" action={<Link className="btn btn-quiet btn-sm" to="/lessons/new">+ Lesson</Link>}>
+          {todays.length === 0 ? <Empty>No lessons scheduled today.</Empty> : (
+            <ul className="list">
+              {todays.map((l) => (
+                <li key={l.id} className={`status-${l.status}`}>
+                  <div className="grow"><div className="title">{label(l)}</div><div className="sub">{l.time ? `${l.time} · ` : ''}{accounts.byId[l.accountId]?.name}{l.status !== 'scheduled' ? ` · ${l.status}` : ''}</div></div>
+                  {l.status === 'scheduled' && <button className="btn btn-primary btn-sm" onClick={() => run(`Complete lesson: ${label(l)}`, completeLesson, { lessonId: l.id })}>Complete</button>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
+      {(pending.data.length > 0 || overdue.length > 0 || (on('boarding') && boardRun.data?.status !== 'finalized' && !boardRun.loading) || lowCredits.length > 0) && (
+        <Card title="Needs attention" className="attention">
+          <ul className="list">
+            {pending.data.length > 0 && <li><div className="grow"><div className="title">{pending.data.length} past lesson{pending.data.length > 1 ? 's' : ''} not yet completed or canceled</div></div><Link className="btn btn-quiet btn-sm" to="/lessons?view=past">Review</Link></li>}
+            {overdue.length > 0 && <li><div className="grow"><div className="title">{overdue.length} overdue invoice{overdue.length > 1 ? 's' : ''}</div><div className="sub">{formatCents(overdue.reduce((t, i) => t + i.totalCents - i.paidCents - i.creditedCents, 0))} outstanding</div></div><Link className="btn btn-quiet btn-sm" to="/money">Open</Link></li>}
+            {on('boarding') && !boardRun.loading && boardRun.data?.status !== 'finalized' && <li><div className="grow"><div className="title">Board for {prettyDate(`${month}-01`, { month: 'long' })} {boardRun.data ? 'is in progress' : 'has not been run'}</div><div className="sub">Due on the last day of the month</div></div><Link className="btn btn-quiet btn-sm" to="/boarding/batch">Run</Link></li>}
+            {lowCredits.map((s) => <li key={s.id}><div className="grow"><div className="title">{accounts.byId[s.id]?.name}: 1 lesson credit left</div></div><Link className="btn btn-quiet btn-sm" to={`/clients/${s.id}`}>Open</Link></li>)}
+          </ul>
+        </Card>
+      )}
+
+      <Card title="Quick actions">
+        <div className="quick">
+          {on('lessons') && <Link to="/lessons/new">Lesson</Link>}
+          {on('lessons') && <Link to="/clients?action=package">Package</Link>}
+          {on('invoices') && <Link to="/clients?action=payment">Payment</Link>}
+          {on('invoices') && <Link to="/money">Invoice</Link>}
+          {on('expenses') && <Link to="/money/expense">Expense</Link>}
+          <Link to="/clients/new">Client</Link>
+          <Link to="/horses/new">Horse</Link>
+          {on('boarding') && <Link to="/boarding">Board</Link>}
+        </div>
+      </Card>
+
+      <Card title="Balances owed" action={<Link className="small" to="/clients">All clients</Link>}>
+        {owing.length === 0 ? <Empty>No outstanding balances.</Empty> : (
+          <ul className="list">{owing.slice(0, 6).map((s) => <li key={s.id}><Link className="rowlink" to={`/clients/${s.id}`}><span className="grow">{accounts.byId[s.id]?.name ?? 'Client'}</span><Money c={balanceDue(s)} /></Link></li>)}</ul>
+        )}
+      </Card>
+    </main>
+  );
+}

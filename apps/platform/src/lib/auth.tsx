@@ -1,0 +1,50 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { auth, db } from './firebase';
+
+export interface Profile { email: string; displayName: string; role: 'owner' | 'staff'; permissions: string[]; active: boolean }
+export type AuthState =
+  | { status: 'loading' }
+  | { status: 'signedOut' }
+  | { status: 'unverified'; user: User }
+  | { status: 'invited'; user: User; role: string }
+  | { status: 'notInvited'; user: User }
+  | { status: 'ready'; user: User; profile: Profile };
+
+const Ctx = createContext<{ state: AuthState; refresh: () => void }>({ state: { status: 'loading' }, refresh: () => {} });
+
+async function resolve(user: User | null): Promise<AuthState> {
+  if (!user) return { status: 'signedOut' };
+  const p = await getDoc(doc(db, 'users', user.uid)).catch(() => null);
+  if (p?.exists() && p.data().active === true) return { status: 'ready', user, profile: p.data() as Profile };
+  if (!user.emailVerified) return { status: 'unverified', user };
+  const inv = await getDoc(doc(db, 'invitations', (user.email ?? '').toLowerCase())).catch(() => null);
+  if (inv?.exists() && inv.data().status === 'pending') return { status: 'invited', user, role: String(inv.data().role) };
+  return { status: 'notInvited', user };
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AuthState>({ status: 'loading' });
+  const [tick, setTick] = useState(0);
+  useEffect(() => onAuthStateChanged(auth, (u) => { void resolve(u).then(setState); }), [tick]);
+  return <Ctx.Provider value={{ state, refresh: () => setTick((t) => t + 1) }}>{children}</Ctx.Provider>;
+}
+
+export const useAuth = () => useContext(Ctx);
+export function useProfile(): Profile & { uid: string } {
+  const { state } = useAuth();
+  if (state.status !== 'ready') throw new Error('Not signed in');
+  return { ...state.profile, uid: state.user.uid };
+}
+export const can = (p: Profile, perm: string) => p.role === 'owner' || p.permissions.includes(perm);
+
+/** Accept a pending invitation: rules copy exactly the invited role and permissions. */
+export async function acceptInvitation(user: User, displayName: string): Promise<void> {
+  const email = (user.email ?? '').toLowerCase();
+  const inv = await getDoc(doc(db, 'invitations', email));
+  if (!inv.exists()) throw new Error('No invitation found');
+  await setDoc(doc(db, 'users', user.uid), {
+    email: user.email, displayName: displayName.trim().slice(0, 80), role: inv.data().role, permissions: inv.data().permissions ?? [], active: true, createdAt: serverTimestamp(),
+  });
+}

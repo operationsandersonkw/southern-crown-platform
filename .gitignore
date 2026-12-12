@@ -10,3 +10,4 @@ ui-debug.log*
 *-sa-key*.json
 service-account*.json
 .DS_Store
+apps/platform/e2e/shots/

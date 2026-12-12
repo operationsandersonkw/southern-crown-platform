@@ -1,0 +1,25 @@
+{
+  "name": "@sce/platform",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --mode emulator",
+    "build": "node -e \"console.error('Refused: name the environment. Use build:business or build:demo.');process.exit(1)\"",
+    "build:business": "vite build --mode business",
+    "build:demo": "vite build --mode demo",
+    "build:emulator": "vite build --mode emulator"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "vite": "^7.3.8",
+    "vite-plugin-pwa": "^1.3.0"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.6"
+  }
+}

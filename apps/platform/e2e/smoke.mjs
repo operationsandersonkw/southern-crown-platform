@@ -1,0 +1,204 @@
+// End-to-end smoke test of the real app against the Auth + Firestore emulators.
+// Run from the repo root:  npm run test:e2e
+// Uses a Pixel 7 profile; screenshots go to apps/platform/e2e/shots/.
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+// Use the preinstalled Playwright (matching its bundled browser) if the project has none.
+const req = createRequire(import.meta.url);
+let pw; try { pw = req('playwright'); } catch { pw = req(`${execSync('npm root -g').toString().trim()}/playwright`); }
+const { chromium, devices } = pw;
+import { seedEmulator } from './seed-emulator.mjs';
+
+const ROOT = new URL('../', import.meta.url).pathname;
+const SHOTS = `${ROOT}e2e/shots`;
+mkdirSync(SHOTS, { recursive: true });
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+const month = today.slice(0, 7);
+const prevMonthStart = (() => { const d = new Date(`${month}-01T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 10); })();
+
+const server = spawn('npx', ['vite', 'preview', '--mode', 'emulator', '--port', '5173', '--strictPort'], { cwd: ROOT, stdio: 'pipe', detached: true });
+const stopServer = () => { try { process.kill(-server.pid, 'SIGTERM'); } catch { /* already gone */ } };
+const failed = new Set();
+await new Promise((res, rej) => { server.stdout.on('data', (d) => String(d).includes('5173') && res()); server.on('exit', rej); setTimeout(() => rej(new Error('preview did not start')), 30000); });
+
+const errors = [];
+let step = 'start';
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ ...devices['Pixel 7'] });
+const page = await ctx.newPage();
+page.on('console', (m) => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errors.push(`[${step}] ${m.text()}`); });
+page.on('pageerror', (e) => errors.push(`[${step}] ${e.message}`));
+page.on('requestfailed', (r) => failed.add(`${r.failure()?.errorText} ${r.url().slice(0, 100)}`));
+page.on('dialog', (d) => d.accept());
+const shot = (n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true });
+const S = (name) => { step = name; console.log('·', name); };
+const confirmPreview = async (expectText) => {
+  const sheet = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Confirm' }) });
+  await sheet.waitFor();
+  if (expectText) await sheet.getByText(expectText).first().waitFor({ timeout: 5000 });
+  await sheet.getByRole('button', { name: 'Confirm' }).click();
+  await sheet.waitFor({ state: 'detached', timeout: 10000 });
+  await page.waitForTimeout(300);
+  const toast = page.locator('.toast-error');
+  if (await toast.count()) throw new Error(`Command failed in the app: ${await toast.first().innerText()}`);
+};
+const nav = (name) => page.locator('nav.tabbar').getByRole('link', { name }).click();
+
+try {
+  const { email, password } = await seedEmulator();
+  S('sign in');
+  await page.goto('http://127.0.0.1:5173/');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await shot('01-sign-in');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+
+  S('accept invitation');
+  await page.getByRole('button', { name: 'Accept invitation' }).click();
+
+  S('welcome and first-run setup');
+  await page.getByText('Welcome, Esther!').waitFor();
+  await shot('02-welcome');
+  await page.getByRole('button', { name: 'Get started' }).click();
+  await page.getByText(/Good (morning|afternoon|evening), Esther/).waitFor();
+
+  S('add family client');
+  await page.goto('http://127.0.0.1:5173/clients/new');
+  await page.getByRole('radio', { name: 'Family' }).click();
+  await page.getByLabel(/Family name/).fill('The Parker Family');
+  await page.getByLabel(/First rider/).fill('Ava Parker');
+  await page.getByRole('button', { name: 'Save client' }).click();
+  await page.getByRole('heading', { name: 'The Parker Family' }).waitFor();
+
+  S('add horse owner client');
+  await page.goto('http://127.0.0.1:5173/clients/new');
+  await page.getByLabel('Client name', { exact: true }).fill('Jordan Lee');
+  await page.getByRole('button', { name: 'Save client' }).click();
+  await page.getByRole('heading', { name: 'Jordan Lee' }).waitFor();
+
+  S('add private horse that earns horse-use credit');
+  await page.goto('http://127.0.0.1:5173/horses/new');
+  await page.getByLabel('Name', { exact: true }).fill('Biscuit');
+  await page.getByLabel('Farm-owned', { exact: true }).uncheck();
+  await page.getByLabel('Privately owned', { exact: true }).check();
+  await page.getByLabel('Owner (client account)', { exact: true }).selectOption({ label: 'Jordan Lee' });
+  await page.getByLabel(/Owner earns horse-use credit/).check();
+  await page.getByRole('button', { name: 'Save horse' }).click();
+  await page.getByRole('heading', { name: 'Horses' }).waitFor();
+
+  S('add farm lesson horse');
+  await page.goto('http://127.0.0.1:5173/horses/new');
+  await page.getByLabel('Name', { exact: true }).fill('Maple');
+  await page.getByLabel('Lesson horse', { exact: true }).check();
+  await page.getByRole('button', { name: 'Save horse' }).click();
+  await page.getByText('Maple').waitFor();
+
+  S('record a lesson that already happened (no credit → $75 charge, +$10 horse-use)');
+  await page.goto('http://127.0.0.1:5173/lessons/new');
+  await page.getByLabel('Client', { exact: true }).selectOption({ label: 'The Parker Family' });
+  await page.getByLabel('Rider', { exact: true }).selectOption({ label: 'Ava Parker' });
+  await page.getByLabel('Horse', { exact: true }).selectOption({ label: 'Biscuit (private)' });
+  await page.getByRole('button', { name: 'Save and complete' }).click();
+  await shot('03-preview-complete-lesson');
+  await confirmPreview('$75.00');
+
+  S('schedule a lesson, then complete it from Today in two taps');
+  await page.goto('http://127.0.0.1:5173/lessons/new');
+  await page.getByLabel('Client', { exact: true }).selectOption({ label: 'The Parker Family' });
+  await page.getByLabel('Rider', { exact: true }).selectOption({ label: 'Ava Parker' });
+  await page.getByLabel('Horse', { exact: true }).selectOption({ label: 'Maple' });
+  await page.getByLabel('Time (optional)', { exact: true }).fill('15:30');
+  await page.getByRole('button', { name: 'Save as scheduled' }).click();
+  await nav('Today');
+  await page.getByRole('button', { name: 'Complete' }).first().waitFor();
+  await shot('04-today');
+  await page.getByRole('button', { name: 'Complete' }).first().click();      // tap 1
+  await confirmPreview('$75.00');                                              // tap 2
+
+  S('retroactive four-lesson package covers both unpaid lessons');
+  await nav('Clients');
+  await page.getByRole('link', { name: /The Parker Family/ }).click();
+  await page.getByText('$150.00').first().waitFor();
+  await page.getByRole('button', { name: 'Package', exact: true }).click();
+  await page.getByLabel('Package', { exact: true }).selectOption({ label: 'Four-lesson package (4)' });
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await page.getByText('2 earlier lessons covered by these credits').waitFor();
+  await shot('05-preview-retro-package');
+  await confirmPreview();
+  await page.locator('.stat').getByText('$240.00').waitFor();
+  await page.locator('.stat dd', { hasText: /^2$/ }).waitFor();
+  await shot('06-client-after-package');
+
+  S('invoice the package and finalize');
+  await page.getByRole('link', { name: 'Create invoice' }).click();
+  await page.getByRole('button', { name: 'Invoice all' }).first().click();
+  await confirmPreview();
+  await page.getByRole('button', { name: /Draft · The Parker Family/ }).click();
+  await page.getByRole('button', { name: 'Finalize' }).click();
+  await confirmPreview(/SCE-\d{4}-0001/);
+  await page.getByRole('heading', { name: /SCE-\d{4}-0001/ }).waitFor();
+  await page.getByText(/Remaining Lesson Credits: 2 as of/).waitFor();
+  await shot('07-invoice');
+
+  S('partial payment ($100 of $240)');
+  await page.getByRole('link', { name: 'Record payment' }).click();
+  await page.getByLabel('Amount received', { exact: true }).fill('100');
+  await page.getByLabel('Amount received', { exact: true }).blur();
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await confirmPreview('$100.00');
+  await page.locator('.stat').getByText('$140.00').waitFor();
+  await page.getByText('partial').waitFor();
+
+  S('board assignment and monthly batch with horse-use credit applied');
+  await page.goto('http://127.0.0.1:5173/boarding');
+  await page.getByRole('button', { name: '+ Boarder' }).click();
+  await page.getByLabel('Horse', { exact: true }).selectOption({ label: 'Biscuit' });
+  await page.getByLabel('Start', { exact: true }).fill(prevMonthStart);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByText('Full board').first().waitFor();
+  await page.getByRole('link', { name: 'Monthly board billing' }).click();
+  await page.getByRole('button', { name: 'Review' }).click();
+  await shot('08-preview-board');
+  await confirmPreview('Horse-use credit applied to board');
+  await page.getByText('drafted').waitFor();
+
+  S('T10: turn Lessons off, history stays; turn back on');
+  await page.goto('http://127.0.0.1:5173/settings/services');
+  const lessonsRow = page.locator('li', { has: page.getByText('Lessons', { exact: true }) }).first();
+  await lessonsRow.getByRole('radio', { name: 'Off' }).click();
+  await page.locator('nav.tabbar').getByRole('link', { name: 'Lessons' }).waitFor({ state: 'detached' });
+  await nav('Clients');
+  await page.getByRole('link', { name: /The Parker Family/ }).click();
+  await page.locator('.stat').getByText('$140.00').waitFor();             // balances intact
+  await page.goto('http://127.0.0.1:5173/settings/services');
+  await page.locator('li', { has: page.getByText('Lessons', { exact: true }) }).first().getByRole('radio', { name: 'Internal' }).click();
+  await page.locator('nav.tabbar').getByRole('link', { name: 'Lessons' }).waitFor();
+  await shot('09-services');
+
+  S('settings change recorded with history');
+  await page.goto('http://127.0.0.1:5173/settings/invoicing');
+  await page.getByLabel('Invoice due after (days)', { exact: true }).fill('20');
+  await page.getByRole('button', { name: /Save 1 change/ }).click();
+  await page.getByText('Saved.').waitFor();
+
+  S('Today with attention items');
+  await nav('Today');
+  await page.getByText('Balances owed').waitFor();
+  await shot('10-today-end');
+
+  console.log(errors.length ? `\nConsole errors:\n${errors.join('\n')}` : '\nNo console errors.');
+  console.log('E2E PASSED');
+  process.exitCode = errors.length ? 1 : 0;
+} catch (e) {
+  await shot('zz-failure').catch(() => {});
+  console.error(`E2E FAILED at step "${step}": ${e.message}`);
+  if (errors.length) console.error(errors.join('\n'));
+  process.exitCode = 1;
+} finally {
+  if (failed.size) console.log(`Failed network requests (outside the emulators):\n${[...failed].join('\n')}`);
+  await browser.close();
+  stopServer();
+  setTimeout(() => process.exit(process.exitCode ?? 0), 500);
+}

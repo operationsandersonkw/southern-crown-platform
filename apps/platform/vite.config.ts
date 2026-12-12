@@ -1,0 +1,42 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
+
+const MODES = ['business', 'demo', 'emulator'];
+
+export default defineConfig(({ mode }) => {
+  // Every build must name its Firebase environment; there is no default (D41).
+  if (!MODES.includes(mode)) throw new Error(`Refused: unknown or missing environment "${mode}". Use business, demo or emulator.`);
+  const demo = mode === 'demo';
+  return {
+    plugins: [
+      react(),
+      VitePWA({
+        registerType: 'autoUpdate',
+        manifest: {
+          name: demo ? 'Southern Crown (Demo)' : 'Southern Crown',
+          short_name: demo ? 'SC Demo' : 'Southern Crown',
+          description: 'Southern Crown Equestrian business platform',
+          theme_color: '#0F2347',
+          background_color: '#F7F3EA',
+          display: 'standalone',
+          start_url: '/',
+          icons: [
+            { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+            { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+            { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          ],
+        },
+        workbox: {
+          // App shell only. Business data is never cached by the service worker (D37).
+          globPatterns: ['**/*.{js,css,html,woff2,png,svg}'],
+          navigateFallback: '/index.html',
+          runtimeCaching: [],
+        },
+      }),
+    ],
+    define: { __SCE_ENV__: JSON.stringify(mode) },
+    server: { port: 5173, strictPort: true },
+    build: { sourcemap: false },
+  };
+});
