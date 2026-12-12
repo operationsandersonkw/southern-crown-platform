@@ -41,6 +41,36 @@ try {
   await page.reload();
   await page.getByText(/Good (morning|afternoon|evening)/).waitFor({ timeout: 120000 });
   out.reloadToTodayMs = Date.now() - t;
+  // One-tap visitor demo on a cold phone (fresh browser profile, no cache).
+  const vctx = await browser.newContext({ ...pw.devices['Pixel 7'] });
+  const vp = await vctx.newPage();
+  const vcdp = await vctx.newCDPSession(vp);
+  await vcdp.send('Network.enable');
+  await vcdp.send('Network.emulateNetworkConditions', { offline: false, latency: LAT, downloadThroughput: 1.5e6, uploadThroughput: 750e3 });
+  await vcdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  let jsBytes = 0, fsRequests = 0;
+  vcdp.on('Network.loadingFinished', (e) => { jsBytes += e.encodedDataLength; });
+  vp.on('request', (r) => { if (r.url().includes(':8080/')) fsRequests++; });
+  t = Date.now();
+  await vp.goto('http://127.0.0.1:5173/');
+  await vp.getByRole('button', { name: 'Explore the demo' }).waitFor();
+  out.coldFirstScreenMs = Date.now() - t;
+  out.coldTransferKB = Math.round(jsBytes / 1024);
+  t = Date.now(); fsRequests = 0;
+  await vp.getByRole('button', { name: 'Explore the demo' }).click();
+  await vp.getByText('Lily Whitfield on Pepper').waitFor({ timeout: 300000 });
+  out.visitorTapToTodayMs = Date.now() - t;
+  out.visitorSetupFirestoreRequests = fsRequests;
+  t = Date.now(); fsRequests = 0;
+  await vp.reload();
+  await vp.getByText('Lily Whitfield on Pepper').waitFor({ timeout: 120000 });
+  out.visitorReloadToTodayMs = Date.now() - t;
+  for (const [tab, text] of [['Clients', /Grace Bennett/], ['Money', /Invoices|Outstanding|Owed/i], ['Lessons', /Lily Whitfield/]]) {
+    t = Date.now();
+    await vp.locator('nav.tabbar').getByRole('link', { name: tab }).click();
+    await vp.getByText(text).first().waitFor({ timeout: 60000 });
+    out[`tab${tab}Ms`] = Date.now() - t;
+  }
 } catch (e) { out.error = e.message.split('\n')[0]; }
 console.log(JSON.stringify({ latencyMs: LAT, cpuThrottle: 4, ...out }, null, 1));
 await browser.close();

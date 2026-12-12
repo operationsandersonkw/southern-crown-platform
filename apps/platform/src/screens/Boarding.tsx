@@ -26,7 +26,7 @@ export function Boarding() {
   const rate = (a: BoardAssignment) => (a.rateCentsOverride != null ? `${formatCents(a.rateCentsOverride)} custom` : types.byId[a.boardTypeId]?.name ?? a.boardTypeId);
   return (
     <Page title="Boarding" back="/more" action={<button className="btn btn-primary btn-sm" onClick={() => setEditing('new')}>+ Boarder</button>}>
-      <Link className="btn btn-navy btn-block" to="/boarding/batch" style={{ marginBottom: 14 }}>Monthly board billing</Link>
+      <Link className="btn btn-secondary btn-block" to="/boarding/batch" style={{ marginBottom: 14 }}>Monthly board billing</Link>
       <Card title="Current boarders">
         {active.length === 0 ? <Empty>No horses boarding yet.</Empty> : <ul className="list">{active.map((a) => (
           <li key={a.id}><div className="grow"><div className="title">{horses.byId[a.horseId]?.name ?? 'Horse'}</div><div className="sub">{accounts.byId[a.accountId]?.name} · {rate(a)}{a.discountCents ? ` · ${formatCents(a.discountCents)} discount` : ''} · since {prettyDate(a.start)}{a.end ? ` · until ${prettyDate(a.end)}` : ''}</div></div><button className="btn btn-quiet btn-sm" onClick={() => setEditing(a)}>Edit</button></li>
@@ -134,7 +134,7 @@ export function BoardBatch() {
       </Card>
       <div className="actions">
         <Link className="btn btn-quiet" to="/money">Review and finalize invoices</Link>
-        {run.data?.status !== 'finalized' && progress.data.length > 0 && <button className="btn btn-navy" onClick={() => runCmd(`Finalize board for ${month}`, setBoardRunStatus, { month, status: 'finalized' })}>Mark month finalized</button>}
+        {run.data?.status !== 'finalized' && progress.data.length > 0 && <button className="btn btn-secondary" onClick={() => runCmd(`Finalize board for ${month}`, setBoardRunStatus, { month, status: 'finalized' })}>Mark month finalized</button>}
       </div>
     </Page>
   );

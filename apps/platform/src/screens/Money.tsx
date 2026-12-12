@@ -128,7 +128,7 @@ export function InvoiceView() {
       {i.status !== 'void' && (
         <Card title="Send or save">
           <div className="actions" style={{ marginTop: 0 }}>
-            <button className="btn btn-navy" disabled={pdfBusy} onClick={() => makePdf('share')}>Share PDF</button>
+            <button className="btn btn-secondary" disabled={pdfBusy} onClick={() => makePdf('share')}>Share PDF</button>
             <button className="btn btn-quiet" disabled={pdfBusy} onClick={() => makePdf('download')}>Download PDF</button>
           </div>
           <p className="hint">{i.status === 'draft' ? 'A draft PDF is marked DRAFT. Finalize before sending.' : 'Share opens your phone\u2019s share sheet (text, email, Drive). Nothing is sent by the app itself.'}</p>

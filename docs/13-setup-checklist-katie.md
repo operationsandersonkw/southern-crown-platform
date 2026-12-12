@@ -195,6 +195,19 @@ https://console.firebase.google.com → **sce-demo-2026** → **Firestore Databa
 4. Optional: Chrome menu → **Add to Home screen** to install it like an app.
 5. Tell Claude: signed in yes/no, sample data yes/no, and anything that looked wrong (a screenshot is fine; sample data contains no real information).
 
+## Assignment 4: One-tap demo housekeeping (optional, about 10 min)
+
+The shareable demo link already works without this: https://sce-demo-2026.web.app → **Explore the demo**.
+
+1. **Optional: switch on Anonymous sign-in in the DEMO project only.** Firebase console → project `sce-demo-2026` → Authentication → Sign-in method → Add new provider → **Anonymous** → Enable → Save.
+   - Visitors then show up as anonymous users instead of throwaway `v-…@visitor.invalid` accounts. Nothing else changes.
+   - Do **not** do this in `sce-platform` or `southern-crown-equestrian`.
+2. **Daily demo cleanup** (removes visitor demos older than 7 days):
+   - Open Google Cloud Shell signed in as the custodian account, with project `sce-demo-2026` selected.
+   - Clone the repository, then run `bash deploy/setup-janitor.sh`. This creates a keyless `demo-janitor` service account that can reach only the demo project.
+   - On GitHub, go to the repository → Settings → Secrets and variables → Actions → **Variables** → New repository variable. Name `DEMO_JANITOR`, value `on`.
+   - To test it: Actions → **Demo cleanup** → Run workflow (dry run is ticked by default, so it only counts).
+
 ## What to send Claude when you finish
 - Part A: "all match", or what differed.
 - Part B: the output of B11 for each project.

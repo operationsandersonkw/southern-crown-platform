@@ -33,11 +33,15 @@ export function setTrustedDevice(trusted: boolean): void {
 }
 
 /** Sign out and remove every local trace of business data (D37). */
-export async function signOutAndClear(): Promise<void> {
+/** Set while signing out, so the sign-in screen does not flash (and cannot be tapped) before the reload. */
+export const leaving = { now: false };
+
+export async function signOutAndClear(next = '/'): Promise<void> {
+  leaving.now = true;
   await auth.signOut();
   await terminate(db);
   try { await clearIndexedDbPersistence(db); } catch { /* memory cache: nothing to clear */ }
   setTrustedDevice(false);
   sessionStorage.clear();
-  location.replace('/');
+  location.replace(next);
 }

@@ -8,10 +8,10 @@
 <style>
   body { background: var(--sce-cream); }
   .app { width: 390px; min-height: 844px; margin: 0 auto; position: relative; padding-bottom: 96px; }
-  .demo { background: var(--sce-gold); color: var(--sce-navy); font: 700 10px/1 var(--sce-font-body); letter-spacing: .14em; text-transform: uppercase;
+  .demo { background: var(--sce-gold); color: var(--sce-primary); font: 700 10px/1 var(--sce-font-body); letter-spacing: .14em; text-transform: uppercase;
     display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; }
-  .demo a { color: var(--sce-navy); }
-  .top { background: var(--sce-navy); color: var(--sce-cream); padding: 16px 20px 26px; }
+  .demo a { color: var(--sce-primary); }
+  .top { background: var(--sce-primary); color: var(--sce-cream); padding: 16px 20px 26px; }
   .top .bar { display: flex; justify-content: space-between; align-items: center; }
   .mono { width: 38px; height: 38px; border: 1px solid var(--sce-gold); border-radius: 50%; display: grid; place-items: center;
     font-family: var(--sce-font-brand); font-size: 14px; letter-spacing: .06em; color: var(--sce-gold); }
@@ -22,43 +22,43 @@
 
   .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 0 16px; margin-top: -16px; }
   .qa { background: var(--sce-paper); border: 1px solid var(--sce-line); border-radius: 12px; min-height: 76px; box-shadow: var(--sce-shadow);
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; font-size: 11.5px; font-weight: 700; color: var(--sce-navy); text-align: center; }
-  .qa svg { color: var(--sce-green); }
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; font-size: 11.5px; font-weight: 700; color: var(--sce-primary); text-align: center; }
+  .qa svg { color: var(--sce-secondary); }
 
   h2.sec { font: 700 11px/1 var(--sce-font-body); letter-spacing: .18em; text-transform: uppercase; color: var(--sce-ink-muted);
     padding: 26px 20px 12px; display: flex; justify-content: space-between; }
-  h2.sec a { color: var(--sce-green); text-decoration: none; letter-spacing: .1em; }
+  h2.sec a { color: var(--sce-secondary); text-decoration: none; letter-spacing: .1em; }
   .list { margin: 0 16px; background: var(--sce-paper); border: 1px solid var(--sce-line); border-radius: 12px; overflow: hidden; }
   .item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; min-height: 64px; border-bottom: 1px solid var(--sce-line); }
   .item:last-child { border-bottom: 0; }
   .badge { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; }
   .b-red { background: #F4E4E1; color: var(--sce-danger); }
   .b-gold { background: #F3EBDA; color: var(--sce-gold-text); }
-  .b-green { background: #E3EBE2; color: var(--sce-green); }
-  .b-navy { background: #E2E6EE; color: var(--sce-navy); }
+  .b-secondary { background: #E3EBE2; color: var(--sce-secondary); }
+  .b-primary { background: #E2E6EE; color: var(--sce-primary); }
   .item .t { font-size: 15px; font-weight: 700; color: var(--sce-ink); }
   .item .s { font-size: 13px; color: var(--sce-ink-muted); margin-top: 3px; }
-  .item .r { margin-left: auto; text-align: right; font-size: 15px; font-weight: 700; color: var(--sce-navy); white-space: nowrap; }
+  .item .r { margin-left: auto; text-align: right; font-size: 15px; font-weight: 700; color: var(--sce-primary); white-space: nowrap; }
   .item .chev { color: #A9A08F; margin-left: 4px; }
 
-  .lesson .time { width: 56px; flex: none; font-family: var(--sce-font-display); font-size: 20px; font-weight: 600; color: var(--sce-navy); }
+  .lesson .time { width: 56px; flex: none; font-family: var(--sce-font-display); font-size: 20px; font-weight: 600; color: var(--sce-primary); }
   .pill { font: 700 10px/1 var(--sce-font-body); letter-spacing: .08em; text-transform: uppercase; padding: 5px 8px; border-radius: 20px; }
-  .p-credit { background: #E3EBE2; color: var(--sce-green); }
+  .p-credit { background: #E3EBE2; color: var(--sce-secondary); }
   .p-pay { background: #F3EBDA; color: var(--sce-gold-text); }
-  .btn-done { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--sce-green); color: var(--sce-green); font-size: 12px; font-weight: 700; background: none; }
+  .btn-done { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--sce-secondary); color: var(--sce-secondary); font-size: 12px; font-weight: 700; background: none; }
 
   .month { margin: 0 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .stat { background: var(--sce-paper); border: 1px solid var(--sce-line); border-radius: 12px; padding: 16px; }
   .stat .k { font: 700 10px/1 var(--sce-font-body); letter-spacing: .16em; text-transform: uppercase; color: var(--sce-ink-muted); }
-  .stat .v { font-family: var(--sce-font-display); font-size: 30px; font-weight: 600; color: var(--sce-navy); margin-top: 8px; }
+  .stat .v { font-family: var(--sce-font-display); font-size: 30px; font-weight: 600; color: var(--sce-primary); margin-top: 8px; }
   .stat .n { font-size: 12px; color: var(--sce-ink-muted); margin-top: 2px; }
   .stat.wide { grid-column: span 2; display: flex; justify-content: space-between; align-items: center; }
 
-  .tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: 78px; background: var(--sce-navy); display: grid; grid-template-columns: repeat(6, 1fr); align-items: center; }
+  .tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: 78px; background: var(--sce-primary); display: grid; grid-template-columns: repeat(6, 1fr); align-items: center; }
   .tab { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; color: rgba(247,243,234,.6); }
   .tab.on { color: var(--sce-cream); }
   .tab.on svg { color: var(--sce-gold); }
-  .fab { width: 58px; height: 58px; border-radius: 50%; background: var(--sce-gold); color: var(--sce-navy); display: grid; place-items: center; margin: -34px auto 0; box-shadow: 0 6px 18px rgba(15,35,71,.35); border: 4px solid var(--sce-cream); }
+  .fab { width: 58px; height: 58px; border-radius: 50%; background: var(--sce-gold); color: var(--sce-primary); display: grid; place-items: center; margin: -34px auto 0; box-shadow: 0 6px 18px rgba(25,25,25,.35); border: 4px solid var(--sce-cream); }
 </style>
 </head>
 <body>
@@ -91,9 +91,9 @@
       <div><div class="t">2 invoices overdue</div><div class="s">Hartwell, Delacroix</div></div><div class="r">$1,170.00</div><span class="chev">›</span></div>
     <div class="item"><div class="badge b-gold"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></div>
       <div><div class="t">December board is ready to review</div><div class="s">6 horses · due December 31</div></div><span class="chev" style="margin-left:auto">›</span></div>
-    <div class="item"><div class="badge b-navy"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h12v6a6 6 0 0 1-12 0z"/><path d="M12 16v4M8 20h8"/></svg></div>
+    <div class="item"><div class="badge b-primary"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h12v6a6 6 0 0 1-12 0z"/><path d="M12 16v4M8 20h8"/></svg></div>
       <div><div class="t">Farrier visit Tuesday</div><div class="s">3 horses · 2 billed to owners</div></div><span class="chev" style="margin-left:auto">›</span></div>
-    <div class="item"><div class="badge b-green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16v10H8l-4 4z"/></svg></div>
+    <div class="item"><div class="badge b-secondary"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16v10H8l-4 4z"/></svg></div>
       <div><div class="t">New inquiry</div><div class="s">Boarding · follow up today</div></div><span class="chev" style="margin-left:auto">›</span></div>
     <div class="item"><div class="badge b-gold"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 12h18"/></svg></div>
       <div><div class="t">Low lesson credits</div><div class="s">Avery Lin · 1 lesson left</div></div><span class="chev" style="margin-left:auto">›</span></div>

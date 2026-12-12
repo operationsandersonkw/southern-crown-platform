@@ -90,7 +90,7 @@ export const PAYMENT_METHODS = [
 
 export const SETTINGS: Record<string, Record<string, unknown>> = {
   businessProfile: { displayName: 'Southern Crown Equestrian', legalName: '', city: 'Senoia, GA', showStreetAddress: false, phone: '', email: '', hours: '', unconfirmed: ['legalName'] },
-  brand: { primary: '#0F2347', secondary: '#3B553F', accent: '#C9A463', background: '#F7F3EA', neutral: '#B8A892', wordmark: 'SOUTHERN CROWN', subtitle: 'EQUESTRIAN' },
+  brand: { primary: '#191919', secondary: '#5E5243', accent: '#C9A463', background: '#F7F3EA', neutral: '#B8A892', wordmark: 'SOUTHERN CROWN', subtitle: 'EQUESTRIAN', unconfirmed: ['secondary'] },
   lessons: { defaultLessonTypeId: 'lesson_private', cancellationPolicy: 'none', retroDefault: 'retro', creditsAvailableWhen: 'recorded', unconfirmed: ['creditsAvailableWhen', 'retroDefault'] },
   boarding: { serviceMonth: 'current', dueRule: 'lastDayOfMonth', lateFeeEnabled: false, lateFeeCents: 0, unconfirmed: ['serviceMonth'] },
   horseCare: { holdingFeeEnabled: false, holdingFeeCents: 0 },

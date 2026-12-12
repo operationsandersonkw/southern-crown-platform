@@ -10,7 +10,7 @@
  */
 import { createUserWithEmailAndPassword, deleteUser, signInAnonymously, type User } from 'firebase/auth';
 import { doc, getDocFromServer, getDocsFromServer, limit, query, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db, signOutAndClear } from './firebase';
+import { auth, db, leaving, signOutAndClear } from './firebase';
 import { cref, dref } from './data';
 import { seedConfiguration, withTimeout } from './setup';
 
@@ -53,7 +53,8 @@ export async function prepareVisitorSandbox(onStep: (msg: string) => void): Prom
 
 /** Start over: removes this visitor's sign-in (best effort), then opens a fresh demo. */
 export async function leaveVisitorDemo(): Promise<void> {
+  leaving.now = true;
   const u = auth.currentUser;
   if (u && isVisitorUser(u)) await withTimeout(deleteUser(u), 8000, 'Leaving the demo').catch(() => { /* janitor removes it later */ });
-  await signOutAndClear();
+  await signOutAndClear('/?explore=1');
 }

@@ -2,14 +2,17 @@
  * Fictional sample data for the DEMO and the local emulator only (never production).
  * Everything goes through the same engine commands Esther uses, so balances,
  * invoices, credits and audit history are internally consistent.
+ * Speed (phones on a barn's mobile signal): every command is planned and verified against an
+ * in-memory copy of the sandbox, then all writes are sent as pipelined batches in order, so the
+ * whole load costs a few network round trips instead of ~300. Rules check every write.
  * All names are invented. Imported dynamically and only when __SCE_ENV__ is not 'business'.
  */
-import { addDoc, doc, getDoc, getDocs, limit, query, serverTimestamp, where, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, getDocs, getDocsFromServer, limit, query, serverTimestamp, writeBatch } from 'firebase/firestore';
 import {
   addTradeCredit, billCareVisit, completeLesson, createDraftInvoice, finalizeInvoice, payCareProvider, recordCareActuals, recordExpense,
-  recordPackagePurchase, recordPayment, runBoardForAccount, saveCareVisit, todayInBusinessTz, type Ctx, type PostingPlan,
+  MemoryStore, recordPackagePurchase, recordPayment, runBoardForAccount, saveCareVisit, todayInBusinessTz, type Ctx, type PostingPlan,
 } from '@sce/domain';
-import { commitPlan, FirestoreReader } from '@sce/data';
+import { addPlanToBatch } from '@sce/data';
 import { auth, db } from './firebase';
 import { cref, dref, getDataRoot, newId } from './data';
 
@@ -36,19 +39,39 @@ export async function loadSampleData(progress: (msg: string) => void): Promise<v
   const uid = auth.currentUser!.uid;
   const T = todayInBusinessTz();
   const stamp = { createdAt: serverTimestamp(), createdBy: uid, sample: SAMPLE_DATA_MARKER };
+  const root = getDataRoot();
+  // In-memory copy of what the engine may read, loaded in ONE round trip.
+  progress('Reading your settings');
+  const mem = new MemoryStore();
+  const cols = ['modules', 'catalog', 'catalogRates', 'categories', 'settings', 'counters', 'boardRuns', 'boardAssignments', 'horses', 'accounts', 'riders'];
+  const snaps = await Promise.all(cols.map((c) => getDocsFromServer(cref(c))));
+  snaps.forEach((snap, i) => snap.docs.forEach((d) => mem.seed(`${cols[i]}/${d.id}`, d.data())));
+  // Writes go out as ordered batches without waiting for each one (Firestore keeps their order).
+  const pending: Promise<void>[] = [];
+  let batch = writeBatch(db), size = 0;
+  const flush = () => { if (size) { pending.push(batch.commit()); batch = writeBatch(db); size = 0; } };
+  const plainDoc = (col: string, data: Record<string, unknown>, id = doc(cref(col)).id) => {
+    if (size > 400) flush();
+    batch.set(dref(col, id), { ...data, ...stamp });
+    mem.seed(`${col}/${id}`, { ...data, createdBy: uid, sample: SAMPLE_DATA_MARKER });
+    size++;
+    return id;
+  };
   const run = async <I,>(fn: (c: Ctx, i: I) => Promise<PostingPlan>, input: I): Promise<PostingPlan> => {
-    const plan = await fn({ reader: new FirestoreReader(db, getDataRoot()), commandId: newId(), actorUid: uid, today: T }, input);
-    await commitPlan(db, plan, getDataRoot());
+    const plan = await fn({ reader: mem, commandId: newId(), actorUid: uid, today: T }, input);
+    await mem.commit(plan);           // same checks as the server transaction
+    flush();                          // plain docs this command depends on go first
+    addPlanToBatch(db, batch, plan, root);
+    size += plan.writes.length;
+    flush();                          // one batch per command: rules see each command on its own
     return plan;
   };
   const idIn = (plan: PostingPlan, col: string) => plan.writes.find((w) => w.op === 'create' && w.path.startsWith(`${col}/`))!.path.split('/')[1]!;
 
   progress('Clients and riders');
   const account = async (name: string, type: 'individual' | 'family', contact: string, riders: string[]) => {
-    const ref = await addDoc(cref('accounts'), { name, type, status: 'active', billingContact: { name: contact, phone: '', email: '' }, contacts: [], notes: 'Sample client (fictional).', tags: ['sample'], ...stamp });
-    const ids: string[] = [];
-    for (const r of riders) ids.push((await addDoc(cref('riders'), { accountId: ref.id, name: r, active: true, ...stamp })).id);
-    return { id: ref.id, riders: ids };
+    const id = plainDoc('accounts', { name, type, status: 'active', billingContact: { name: contact, phone: '', email: '' }, contacts: [], notes: 'Sample client (fictional).', tags: ['sample'] });
+    return { id, riders: riders.map((r) => plainDoc('riders', { accountId: id, name: r, active: true })) };
   };
   const whitfield = await account('The Whitfield Family', 'family', 'Dana Whitfield', ['Lily Whitfield', 'Mason Whitfield']);
   const bennett = await account('Grace Bennett', 'individual', 'Grace Bennett', ['Grace Bennett']);
@@ -58,7 +81,7 @@ export async function loadSampleData(progress: (msg: string) => void): Promise<v
 
   progress('Horses');
   const horse = async (name: string, classifications: string[], ownerAccountId: string | null, creditEligible = false) =>
-    (await addDoc(cref('horses'), { name, classifications, ownerAccountId, lessonUse: { eligible: true, creditEligible, compensationCentsOverride: null }, careNotes: '', status: 'active', ...stamp })).id;
+    plainDoc('horses', { name, classifications, ownerAccountId, lessonUse: { eligible: true, creditEligible, compensationCentsOverride: null }, careNotes: '', status: 'active' });
   const pepper = await horse('Pepper', ['farm', 'lesson', 'pony'], null);
   const maple = await horse('Maple', ['farm', 'lesson'], null);
   const juniper = await horse('Juniper', ['private'], delgado.id, true);
@@ -67,16 +90,17 @@ export async function loadSampleData(progress: (msg: string) => void): Promise<v
   progress('Board terms');
   for (const [horseId, accountId] of [[juniper, delgado.id], [admiral, hayes.id]] as const) {
     const cid = newId();
-    const b = writeBatch(db);
-    b.set(dref('commands', cid), { type: 'addBoardAssignment', actorUid: uid, at: serverTimestamp(), reads: 0, summary: 'Sample board terms' });
-    b.set(dref('auditLog', cid), { actorUid: uid, at: serverTimestamp(), action: 'addBoardAssignment', summary: 'Sample data' });
-    b.set(doc(cref('boardAssignments')), { horseId, accountId, boardTypeId: 'board_full', rateCentsOverride: null, discountCents: null, start: monthStart(T, 2), end: null, addOns: [], notes: '', commandId: cid, ...stamp });
-    await b.commit();
+    flush();
+    batch.set(dref('commands', cid), { type: 'addBoardAssignment', actorUid: uid, at: serverTimestamp(), reads: 0, summary: 'Sample board terms' });
+    batch.set(dref('auditLog', cid), { actorUid: uid, at: serverTimestamp(), action: 'addBoardAssignment', summary: 'Sample data' });
+    size += 2;
+    plainDoc('boardAssignments', { horseId, accountId, boardTypeId: 'board_full', rateCentsOverride: null, discountCents: null, start: monthStart(T, 2), end: null, addOns: [], notes: '', commandId: cid });
+    flush();
   }
 
   progress('Lessons, packages and trade credit');
   const lesson = async (accountId: string, riderId: string, horseId: string, date: string, time = '') =>
-    (await addDoc(cref('lessons'), { accountId, riderId, horseId, lessonTypeId: 'lesson_private', date, time, notes: '', status: 'scheduled', ...stamp })).id;
+    plainDoc('lessons', { accountId, riderId, horseId, lessonTypeId: 'lesson_private', date, time, notes: '', status: 'scheduled' });
   // Whitfield: an 8-lesson package bought three weeks ago, paid by check, two lessons used.
   const pkg = await run(recordPackagePurchase, { accountId: whitfield.id, packageId: 'pkg8', day: addDays(T, -21), cover: { mode: 'future' } });
   for (const d of [-14, -7]) await run(completeLesson, { lessonId: await lesson(whitfield.id, whitfield.riders[0]!, pepper, addDays(T, d), '15:30') });
@@ -86,7 +110,7 @@ export async function loadSampleData(progress: (msg: string) => void): Promise<v
   await run(recordPayment, { accountId: whitfield.id, day: addDays(T, -20), amountCents: 44000, method: 'check', reference: '1042', allocations: [{ invoiceId: idIn(pkgInv, 'invoices'), amountCents: 44000 }] });
   // Grace rides Juniper (Sophie earns horse-use credit); invoiced, half paid.
   for (const d of [-10, -3]) await run(completeLesson, { lessonId: await lesson(bennett.id, bennett.riders[0]!, juniper, addDays(T, d), '17:00') });
-  const graceCharges = (await getDocs(query(cref('charges'), where('accountId', '==', bennett.id)))).docs.map((d) => d.id);
+  const graceCharges = (await mem.query('charges', [['accountId', '==', bennett.id]])).map((d) => d.id);
   const gInv = await run(createDraftInvoice, { accountId: bennett.id, chargeIds: graceCharges, issueDate: addDays(T, -2) });
   await run(finalizeInvoice, { invoiceId: idIn(gInv, 'invoices'), snapshot });
   await run(recordPayment, { accountId: bennett.id, day: addDays(T, -1), amountCents: 7500, method: 'venmo', allocations: [{ invoiceId: idIn(gInv, 'invoices'), amountCents: 7500 }] });
@@ -116,5 +140,8 @@ export async function loadSampleData(progress: (msg: string) => void): Promise<v
   progress('Expenses');
   await run(recordExpense, { datePaid: addDays(T, -12), vendor: 'Sample Feed & Hay', categoryId: 'hay', amountCents: 48000, method: 'check', description: 'Hay delivery (sample)' });
   await run(recordExpense, { datePaid: addDays(T, -4), vendor: 'Sample Farm Supply', categoryId: 'bedding', amountCents: 16000, method: 'cash', description: 'Shavings (sample)' });
+  flush();
+  progress('Saving');
+  await Promise.all(pending);
   progress('Done');
 }

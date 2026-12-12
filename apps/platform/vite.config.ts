@@ -17,7 +17,7 @@ export default defineConfig(({ mode }) => {
           name: demo ? 'Southern Crown (Demo)' : 'Southern Crown',
           short_name: demo ? 'SC Demo' : 'Southern Crown',
           description: 'Southern Crown Equestrian business platform',
-          theme_color: '#0F2347',
+          theme_color: '#191919',
           background_color: '#F7F3EA',
           display: 'standalone',
           start_url: '/',
@@ -30,6 +30,9 @@ export default defineConfig(({ mode }) => {
         workbox: {
           // App shell only. Business data is never cached by the service worker (D37).
           globPatterns: ['**/*.{js,css,html,woff2,png,svg}'],
+          // Not installed up front (saves ~400 KB of mobile data on first visit): the PDF libraries
+          // (loaded only when a PDF is made) and non-Latin font subsets. Both still load on demand.
+          globIgnores: ['**/jspdf*', '**/html2canvas*', '**/purify*', '**/index.es-*', '**/*-{cyrillic,cyrillic-ext,greek,vietnamese,latin-ext}-*.woff2'],
           navigateFallback: '/index.html',
           // Firebase reserved URLs (sign-in handler, init.json) must always reach the network.
           navigateFallbackDenylist: [/^\/__\//],

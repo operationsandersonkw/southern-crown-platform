@@ -30,7 +30,7 @@ export function More() {
       </Card>}
       {!me.visitor && <Card>
         <p className="small muted" style={{ marginTop: 0 }}>Signed in as {me.email} ({me.role}). Environment: {ENV}.</p>
-        <button className="btn btn-quiet btn-block" onClick={signOutAndClear}>Sign out</button>
+        <button className="btn btn-quiet btn-block" onClick={() => void signOutAndClear()}>Sign out</button>
       </Card>}
     </Page>
   );
@@ -52,7 +52,7 @@ function SampleDataCard() {
   return (
     <Card title="Sample data (demo only)">
       <p className="small" style={{ marginTop: 0 }}>Adds fictional clients, horses, lessons, packages, invoices, board and a farrier visit, so you can try everything. Only works on an empty demo.</p>
-      <button className="btn btn-navy btn-block" onClick={load} disabled={busy}>{busy ? 'Adding…' : 'Add sample data'}</button>
+      <button className="btn btn-secondary btn-block" onClick={load} disabled={busy}>{busy ? 'Adding…' : 'Add sample data'}</button>
       {msg && <p className="notice" role="status">{msg}</p>}
     </Card>
   );

@@ -31,7 +31,7 @@ if (target === 'website') {
   if (cur.status === 200) { const d = await cur.json(); ok(d.fields?.mode?.stringValue !== 'published', `site is not published (mode ${d.fields?.mode?.stringValue})`); }
   ok((await fs('publishers')).status === 403, 'publisher list is closed');
 } else {
-  for (const col of ['accounts', 'charges', 'invitations', 'users', 'settings']) ok((await fs(col)).status === 403, `public cannot list ${col}`);
+  for (const col of ['accounts', 'charges', 'invitations', 'users', 'settings', ...(target === 'demo' ? ['visitors'] : [])]) ok((await fs(col)).status === 403, `public cannot list ${col}`);
 }
 const blocked = await fetch(`https://identitytoolkit.googleapis.com/v1/projects?key=${p.key}`, { headers: { Referer: 'https://example.com/' } });
 ok(blocked.status === 403, 'API key refuses other websites');

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { browserPopupRedirectResolver, GoogleAuthProvider, sendEmailVerification, signInWithEmailAndPassword, signInWithPopup, sendPasswordResetEmail } from 'firebase/auth';
 import { auth, signOutAndClear } from '../lib/firebase';
 import { acceptInvitation, useAuth } from '../lib/auth';
@@ -37,6 +37,12 @@ export function SignIn() {
     try { const v = await import('../lib/visitor'); await v.startVisitor(); }
     catch (e) { setMsg((e as Error).message.includes('taking too long') ? (e as Error).message : 'The demo could not open. Check the connection and try again.'); setExploring(false); }
   };
+  // "Start over" lands here with ?explore=1: open the fresh demo straight away.
+  useEffect(() => {
+    if (__SCE_ENV__ === 'business' || !new URLSearchParams(location.search).has('explore')) return;
+    history.replaceState(null, '', '/');
+    void explore();
+  }, []);
   return (
     <GateCard>
       {__SCE_ENV__ !== 'business' && (
@@ -48,7 +54,7 @@ export function SignIn() {
         </div>
       )}
       {__SCE_ENV__ === 'business' && <p className="muted">Private business platform. Access is by invitation only.</p>}
-      <button className="btn btn-navy btn-block" onClick={google}>Continue with Google</button>
+      <button className="btn btn-secondary btn-block" onClick={google}>Continue with Google</button>
       <div className="divider">or</div>
       <form onSubmit={submit}>
         <Field label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -70,7 +76,7 @@ export function Unverified() {
       <div className="actions" style={{ justifyContent: 'center' }}>
         <button className="btn btn-primary" onClick={async () => { if (auth.currentUser) await sendEmailVerification(auth.currentUser); setSent(true); }}>{sent ? 'Sent. Check your inbox' : 'Send verification email'}</button>
         <button className="btn btn-quiet" onClick={async () => { await auth.currentUser?.reload(); refresh(); }}>I have verified</button>
-        <button className="btn btn-quiet" onClick={signOutAndClear}>Sign out</button>
+        <button className="btn btn-quiet" onClick={() => void signOutAndClear()}>Sign out</button>
       </div>
     </GateCard>
   );
@@ -97,7 +103,7 @@ export function NotInvited({ email }: { email: string }) {
     <GateCard>
       <p><strong>{email}</strong> does not have access to this platform.</p>
       <p className="muted small">Access is by invitation only. If you expected access, ask the owner to invite this exact email address.</p>
-      <button className="btn btn-quiet" onClick={signOutAndClear}>Sign out</button>
+      <button className="btn btn-quiet" onClick={() => void signOutAndClear()}>Sign out</button>
     </GateCard>
   );
 }

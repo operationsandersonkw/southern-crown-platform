@@ -16,7 +16,7 @@
  */
 import {
   collection, doc, Firestore, getDoc, getDocs, increment, query, runTransaction, serverTimestamp, where,
-  type DocumentData,
+  type DocumentData, type WriteBatch,
 } from 'firebase/firestore';
 import { EngineError, SERVER_TIME, StalePreviewError, type Doc, type Filter, type PostingPlan, type Reader } from '@sce/domain';
 
@@ -71,4 +71,19 @@ export async function commitPlan(db: Firestore, plan: PostingPlan, root = ''): P
       else tx.set(ref, { ...Object.fromEntries(Object.entries(w.data).map(([k, v]) => [k, increment(v as number)])), commandId: plan.commandId }, { merge: true });
     }
   });
+}
+
+/**
+ * Adds a plan's writes to a write batch WITHOUT re-reading (no transaction).
+ * Only for bulk-loading fictional sample data into a fresh, private sandbox, where the plan was
+ * already verified against an in-memory copy (MemoryStore.commit) and nobody else can write.
+ * Security rules still check every write (commands, audit entries, revisions) on the server.
+ */
+export function addPlanToBatch(db: Firestore, batch: WriteBatch, plan: PostingPlan, root = ''): void {
+  for (const w of plan.writes) {
+    const ref = doc(db, root + w.path);
+    if (w.op === 'create') batch.set(ref, materialize(w.data));
+    else if (w.op === 'update') batch.update(ref, materialize(w.data));
+    else batch.set(ref, { ...Object.fromEntries(Object.entries(w.data).map(([k, v]) => [k, increment(v as number)])), commandId: plan.commandId }, { merge: true });
+  }
 }

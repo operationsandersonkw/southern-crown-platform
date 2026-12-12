@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db } from './firebase';
+import { auth, db, leaving } from './firebase';
 import { setDataRoot } from './data';
 
 export interface Profile { email: string; displayName: string; role: 'owner' | 'staff'; permissions: string[]; active: boolean; visitor?: boolean }
@@ -23,7 +23,7 @@ async function resolve(user: User | null): Promise<AuthState> {
     const v = await import('./visitor');
     if (v.isVisitorUser(user)) {
       setDataRoot(v.visitorRoot(user.uid));
-      return { status: 'ready', user, profile: { email: '', displayName: 'Demo visitor', role: 'owner', permissions: [], active: true, visitor: true } };
+      return { status: 'ready', user, profile: { email: '', displayName: '', role: 'owner', permissions: [], active: true, visitor: true } };
     }
   }
   const p = await getDoc(doc(db, 'users', user.uid)).catch(() => null);
@@ -37,7 +37,7 @@ async function resolve(user: User | null): Promise<AuthState> {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'loading' });
   const [tick, setTick] = useState(0);
-  useEffect(() => onAuthStateChanged(auth, (u) => { void resolve(u).then(setState); }), [tick]);
+  useEffect(() => onAuthStateChanged(auth, (u) => { if (leaving.now) { setState({ status: 'loading' }); return; } void resolve(u).then((s) => { if (!leaving.now) setState(s); }); }), [tick]);
   return <Ctx.Provider value={{ state, refresh: () => setTick((t) => t + 1) }}>{children}</Ctx.Provider>;
 }
 

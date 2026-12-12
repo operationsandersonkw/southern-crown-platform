@@ -27,3 +27,10 @@
 - **Collected from owners** is shown per care invoice (paid / partly paid) rather than per visit line, because a payment settles an invoice, not an individual line.
 - **After reconciling**, a visit can no longer be edited. A later mistake is fixed with a charge removal, credit memo or expense reversal, all of which keep their own audit trail.
 - **Holding / handling fees** stay at $0 and disabled (C6); there is no fee line in the visit form yet.
+
+## One-tap demo (Dec 12)
+- A visitor's demo belongs to that browser. Clearing site data, or opening the link on another device, starts a new demo.
+- Visitor demos accumulate until the daily cleanup is set up (Katie: `deploy/setup-janitor.sh`, then set the repository variable `DEMO_JANITOR=on`). Each demo is roughly 300 small documents. The free tier stores about 1 GiB, which is room for thousands of demos.
+- Free-tier daily limits are shared by all visitors: about 20,000 writes per day, which is roughly 60–70 new demos a day. Past that, new demos fail with a clear message until the quota resets at midnight Pacific time. This costs nothing.
+- If sample loading is interrupted partway, Try again finishes the settings, but the sample data may be incomplete. Start over gives a complete fresh demo.
+- Until Anonymous sign-in is enabled in the demo project, visitors appear in Firebase Authentication as `v-…@visitor.invalid` accounts. Start over deletes them; the cleanup removes the rest.

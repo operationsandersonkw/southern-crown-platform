@@ -5,10 +5,17 @@
  */
 import { formatCents } from '@sce/domain';
 
-const NAVY: [number, number, number] = [15, 35, 71];
-const GOLD: [number, number, number] = [201, 164, 99];
-const INK: [number, number, number] = [27, 36, 51];
-const MUTED: [number, number, number] = [74, 82, 98];
+type RGB = [number, number, number];
+/** Brand colors follow Settings > Brand & appearance (applied to CSS variables by useBrandTheme). */
+function cssColor(name: string, fallback: RGB): RGB {
+  const v = typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(v);
+  return m ? [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16)] : fallback;
+}
+let PRIMARY: RGB = [25, 25, 25];   // soft black #191919
+let GOLD: RGB = [201, 164, 99];    // antique gold
+const INK: RGB = [25, 25, 25];
+const MUTED: RGB = [87, 81, 74];
 const LINE: [number, number, number] = [221, 211, 195];
 
 export interface PdfRow { date?: string; description: string; amountCents?: number | null; note?: string; bold?: boolean }
@@ -37,6 +44,8 @@ async function logoDataUrl(): Promise<string | null> {
 export const pdfDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 export async function renderPdf(d: PdfDoc): Promise<Blob> {
+  PRIMARY = cssColor('--sce-primary', [25, 25, 25]);
+  GOLD = cssColor('--sce-gold', [201, 164, 99]);
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
   const W = pdf.internal.pageSize.getWidth();
@@ -45,7 +54,7 @@ export async function renderPdf(d: PdfDoc): Promise<Blob> {
   pdf.setProperties({ title: d.title, creator: d.business.name });
 
   const header = async () => {
-    pdf.setFillColor(...NAVY); pdf.rect(0, 0, W, 86, 'F');
+    pdf.setFillColor(...PRIMARY); pdf.rect(0, 0, W, 86, 'F');
     const img = await logoDataUrl();
     if (img) pdf.addImage(img, 'PNG', M, 15, 56, 56);
     pdf.setTextColor(247, 243, 234); pdf.setFont('times', 'normal'); pdf.setFontSize(18);
@@ -56,7 +65,7 @@ export async function renderPdf(d: PdfDoc): Promise<Blob> {
   await header();
 
   let y = 122;
-  pdf.setTextColor(...NAVY); pdf.setFont('times', 'bold'); pdf.setFontSize(22);
+  pdf.setTextColor(...PRIMARY); pdf.setFont('times', 'bold'); pdf.setFontSize(22);
   pdf.text(d.title, M, y);
   if (d.watermark) { pdf.setTextColor(...GOLD); pdf.setFontSize(12); pdf.text(d.watermark, W - M, y, { align: 'right' }); }
 
@@ -74,7 +83,7 @@ export async function renderPdf(d: PdfDoc): Promise<Blob> {
 
   // Rows
   const tableHead = () => {
-    pdf.setDrawColor(...NAVY); pdf.setLineWidth(1); pdf.line(M, y, W - M, y);
+    pdf.setDrawColor(...PRIMARY); pdf.setLineWidth(1); pdf.line(M, y, W - M, y);
     y += 14; pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(...MUTED);
     pdf.text('DATE', M, y); pdf.text('DESCRIPTION', M + 78, y); pdf.text('AMOUNT', W - M, y, { align: 'right' });
     y += 8;
@@ -100,7 +109,7 @@ export async function renderPdf(d: PdfDoc): Promise<Blob> {
   y += 22;
   for (const [label, cents, em] of d.totals) {
     pdf.setFont('helvetica', em ? 'bold' : 'normal'); pdf.setFontSize(em ? 12 : 10.5);
-    pdf.setTextColor(...(em ? NAVY : INK));
+    pdf.setTextColor(...(em ? PRIMARY : INK));
     pdf.text(label, W - M - 200, y); pdf.text(formatCents(cents), W - M, y, { align: 'right' });
     y += em ? 20 : 16;
   }

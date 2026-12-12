@@ -304,7 +304,6 @@ try {
   // Start over: a fresh sandbox.
   await v1.vp.goto('http://127.0.0.1:5173/more');
   await v1.vp.getByRole('button', { name: 'Start over with fresh sample data' }).click();
-  await v1.vp.getByRole('button', { name: 'Explore the demo' }).click();
   await v1.vp.getByText('Lily Whitfield on Pepper').waitFor({ timeout: 120000 });
   await v1.vp.goto('http://127.0.0.1:5173/clients');
   await v1.vp.getByRole('link', { name: /Grace Bennett/ }).waitFor();

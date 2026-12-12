@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth, useProfile } from './lib/auth';
 import { CommandProvider } from './lib/commands';
@@ -7,15 +7,29 @@ import { Shell } from './ui/Shell';
 import { Invited, Loading, NotInvited, SignIn, Unverified } from './screens/Gates';
 import { VisitorSetup, Welcome } from './screens/Welcome';
 import { Today } from './screens/Today';
-import { LessonForm, Lessons } from './screens/Lessons';
-import { ClientForm, Clients } from './screens/Clients';
-import { ClientDetail } from './screens/ClientDetail';
-import { HorseForm, Horses } from './screens/Horses';
-import { ExpenseForm, InvoiceView, Money } from './screens/Money';
-import { BoardBatch, Boarding } from './screens/Boarding';
-import { More } from './screens/More';
-import { Care, CareDetail, CareForm } from './screens/Care';
-import { Services, SettingsHome, SettingsSection } from './screens/Settings';
+
+// Screens other than Today load on first visit, so the app opens with less to download.
+// Each tab is small; after the first visit it is cached by the service worker.
+const lazyNamed = <M extends Record<string, ComponentType>>(load: () => Promise<M>, name: keyof M) =>
+  lazy(() => load().then((m) => ({ default: m[name] as ComponentType })));
+const lessons = () => import('./screens/Lessons');
+const clients = () => import('./screens/Clients');
+const horses = () => import('./screens/Horses');
+const money = () => import('./screens/Money');
+const boarding = () => import('./screens/Boarding');
+const care = () => import('./screens/Care');
+const settings = () => import('./screens/Settings');
+const Lessons = lazyNamed(lessons, 'Lessons'), LessonForm = lazyNamed(lessons, 'LessonForm');
+const Clients = lazyNamed(clients, 'Clients'), ClientForm = lazyNamed(clients, 'ClientForm');
+const ClientDetail = lazyNamed(() => import('./screens/ClientDetail'), 'ClientDetail');
+const Horses = lazyNamed(horses, 'Horses'), HorseForm = lazyNamed(horses, 'HorseForm');
+const Money = lazyNamed(money, 'Money'), InvoiceView = lazyNamed(money, 'InvoiceView'), ExpenseForm = lazyNamed(money, 'ExpenseForm');
+const Boarding = lazyNamed(boarding, 'Boarding'), BoardBatch = lazyNamed(boarding, 'BoardBatch');
+const More = lazyNamed(() => import('./screens/More'), 'More');
+const Care = lazyNamed(care, 'Care'), CareDetail = lazyNamed(care, 'CareDetail'), CareForm = lazyNamed(care, 'CareForm');
+const SettingsHome = lazyNamed(settings, 'SettingsHome'), Services = lazyNamed(settings, 'Services'), SettingsSection = lazyNamed(settings, 'SettingsSection');
+// Warm the main tabs in the background once the app is idle (no wait when tapped).
+const prefetch = () => { void lessons(); void clients(); void money(); void import('./screens/More'); void import('./screens/ClientDetail'); };
 
 function Ready() {
   const me = useProfile();
@@ -25,8 +39,17 @@ function Ready() {
   if (onboarding.loading) return <Loading />;
   if (me.visitor && (!onboarding.data?.sampleLoaded || settingUp)) return <VisitorSetup onBusy={setSettingUp} />;
   if (!onboarding.data?.welcomed || settingUp) return <Welcome onBusy={setSettingUp} />;
+  return <Main />;
+}
+
+function Main() {
+  useEffect(() => {
+    const idle = (window as { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 1500));
+    idle(prefetch);
+  }, []);
   return (
     <CommandProvider>
+      <Suspense fallback={<Loading />}>
       <Routes>
         <Route element={<Shell />}>
           <Route index element={<Today />} />
@@ -54,6 +77,7 @@ function Ready() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
+      </Suspense>
     </CommandProvider>
   );
 }

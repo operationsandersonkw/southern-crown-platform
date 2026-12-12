@@ -23,12 +23,12 @@ body { font-family: var(--sce-font-body); color: var(--sce-ink); background: var
 /* Image placeholder: clearly marked, never published */
 .ph { position: relative; background:
     repeating-linear-gradient(135deg, rgba(247,243,234,.035) 0 2px, transparent 2px 14px),
-    linear-gradient(160deg, #1A3358 0%, var(--sce-navy) 45%, #22382A 100%);
+    linear-gradient(160deg, #2A2724 0%, var(--sce-primary) 45%, #3A332A 100%);
   display: flex; align-items: flex-end; justify-content: flex-start; overflow: hidden; }
 .ph-label { margin: 16px; font: 700 10px/1 var(--sce-font-body); letter-spacing: .16em; text-transform: uppercase;
   color: rgba(247,243,234,.75); border: 1px dashed rgba(247,243,234,.45); padding: 7px 10px; border-radius: 3px; }
 
-.preview-bar { background: var(--sce-gold); color: var(--sce-navy); text-align: center; font: 700 11px/1 var(--sce-font-body);
+.preview-bar { background: var(--sce-gold); color: var(--sce-primary); text-align: center; font: 700 11px/1 var(--sce-font-body);
   letter-spacing: .16em; text-transform: uppercase; padding: 9px; }
 .pending { outline: 1px dashed var(--sce-gold-text); outline-offset: 3px; }
 .pending-tag { display: inline-block; font: 700 9px/1 var(--sce-font-body); letter-spacing: .14em; text-transform: uppercase;

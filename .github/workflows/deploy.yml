@@ -69,3 +69,12 @@ jobs:
       - run: npx firebase deploy --non-interactive --config ${{ steps.sel.outputs.config }} --project ${{ steps.sel.outputs.project }} --only ${{ steps.sel.outputs.only }}
       - name: Live checks (served app, headers, database closed to the public)
         run: node deploy/live-check.mjs ${{ inputs.target }} ${{ inputs.what }}
+      - name: Live browser test of the demo (iPhone WebKit + Android Chromium)
+        if: inputs.target == 'demo' && contains(steps.sel.outputs.only, 'hosting')
+        run: |
+          npm i --no-save playwright@1
+          npx playwright install --with-deps chromium webkit
+          node deploy/live-e2e.mjs https://sce-demo-2026.web.app
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.target == 'demo' && contains(steps.sel.outputs.only, 'hosting')
+        with: { name: live-screenshots, path: 'live-*.png', if-no-files-found: ignore }
