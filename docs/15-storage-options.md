@@ -148,6 +148,15 @@ several sizes and deploy them to the website project's Hosting. The job gets the
 either from a "Website photos" folder that the app shares automatically with the job's keyless
 identity, or from a temporary staging copy that is deleted after the deploy.
 
+**First live measurements (Dec 13, GitHub's servers loading the deployed demo with phone browser engines; data-centre network, so real phones on mobile data will be slower):**
+| Same 300 KB photo | iPhone engine (WebKit) | Android engine (Chromium) |
+|---|---|---|
+| Hosting, first load in the area | 86–106 ms | 79–87 ms |
+| Hosting, from Google's edge cache | 7–14 ms | 8 ms |
+| Firestore | 115–119 ms | 68–85 ms |
+Edge-cached Hosting is roughly 10× faster than Firestore once a photo has been viewed nearby, which is the
+normal case for a small business site.
+
 **Measured on real phones:** the proof of concept's **Website photo speed** test loads the same
 300 KB photo from Hosting (cold and edge-cached) and from Firestore on the tester's own connection.
 

@@ -50,3 +50,4 @@
 - An ended announcement stays in the published data until the next publish, but the public site hides it from its last day on (checked in the visitor's browser against the barn's date).
 - At most 8 announcements and 8 quotes appear in one section (the public site's limit); the newest announcements are chosen first.
 - Quotes typed into a Testimonials section before this change are ignored; quotes now come only from the Testimonials list.
+- Open item (storage test, iPhone engine): in one automated run, "Start over" stalled after the Google window had been opened and closed in the same tab. The live test now runs the storage check in its own tab and passes; Katie's iPhone test should note whether Start over works after using the storage test. Demo-only; investigated if it shows up on a real phone.

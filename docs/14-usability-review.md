@@ -115,8 +115,8 @@ Assignment key: **A** = current (Website Studio) · **B** = next (usability + Se
 | UR-10.3 | Esther owns and keeps control of all business files | C | 📐 | D60; files created by and owned by the business (Esther's) Google account; staff upload path evaluated in the proof of concept |
 | UR-10.4 | Uploading and viewing feel native, not like managing Drive | A/C | 🟨 | Proof-of-concept screen is in-app (camera, photo, PDF, thumbnails, viewer); no Drive screens |
 | UR-10.5 | Boarders not permanently required to have Google accounts; Esther never manages folder permissions by hand | C/D | 📐 | Provider-neutral FileRef/FileStore layer; alternative access approaches in docs/15 §5 |
-| UR-10.6 | Proof of concept tests camera, existing photos, PDFs, thumbnails, connection persistence, mobile connections, installed app; Android primary | A | 🟨 | Built this assignment; Katie runs it on Esther-style Android + iPhone after the one-time Drive setup |
-| UR-10.7 | Public website images: evaluate capacity, quality, performance, free-plan limits before committing | A | 🟨 | Evaluation in docs/15 §6; measured on real phones by the proof of concept |
+| UR-10.6 | Proof of concept tests camera, existing photos, PDFs, thumbnails, connection persistence, mobile connections, installed app; Android primary | A | 🟨 | Built and deployed to the demo (More → Storage test); Google window verified on the live demo on both phone engines; Katie runs it on Android + iPhone after Assignment 5 |
+| UR-10.7 | Public website images: evaluate capacity, quality, performance, free-plan limits before committing | A | 🟨 | Evaluation in docs/15 §6 with first live timings (edge-cached Hosting about 10× faster than Firestore); real-phone measurements pending Katie's test |
 | UR-10.2 | $0; no billing without approval; no public links for private records; no large files in Firestore; keep public/private separation | all | ✅ | Constraints recorded |
 
 ## 11. Development order
