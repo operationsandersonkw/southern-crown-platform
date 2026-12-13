@@ -14,6 +14,8 @@ import { useModules } from '../lib/modules';
 import { balanceDue, useCatalog, useHorses, useRiders, type Account, type LessonDoc, type Summary } from '../lib/lookups';
 import { Badge, Card, Empty, Field, Money, Page, prettyDate, Segmented, Select } from '../ui/kit';
 import { FormSheet } from '../ui/FormSheet';
+import { HorseAvatar } from '../ui/HorsePortrait';
+import { can } from '../lib/auth';
 import { StatementSheet } from './Statement';
 
 type SheetKind = null | 'package' | 'trade' | 'payment' | 'opening' | 'rider' | 'statement';
@@ -45,7 +47,12 @@ export function ClientDetail() {
   const openCharges = charges.data.filter((c) => c.status === 'open').sort((x, y) => x.date.localeCompare(y.date));
   const openInvoices = invoices.data.filter((i) => i.status === 'finalized' && i.totalCents - i.paidCents - i.creditedCents > 0).sort((x, y) => x.dueDate.localeCompare(y.dueDate));
   const activeLots = lots.data.filter((l) => l.remainingUnits > 0).sort((x, y) => x.date.localeCompare(y.date));
-  const owned = horses.sorted.filter((h) => h.ownerAccountId === id);
+  const access = useCol<{ horseId: string; role: string }>(can(me, 'horses') ? 'horseAccess' : null, [where('accountId', '==', id)], `acc-${id}`);
+  const ROLE: Record<string, string> = { owner: 'Owner', coowner: 'Co-owner', lessee: 'Leases', authorized: 'Authorized person', contact: 'Contact' };
+  const linked = [...new Map([
+    ...horses.sorted.filter((h) => h.ownerAccountId === id).map((h) => [h.id, { h, role: 'Billed for board and care' }] as const),
+    ...access.data.flatMap((a) => (horses.byId[a.horseId] ? [[a.horseId, { h: horses.byId[a.horseId]!, role: ROLE[a.role] ?? a.role }] as const] : [])),
+  ]).values()].filter((x) => x.h.status !== 'archived');
   const boardCharges = charges.data.filter((c) => (c.sourceType === 'board' || c.sourceType === 'boardAddOn') && c.status !== 'void').sort((x, y) => y.date.localeCompare(x.date));
 
   return (
@@ -78,9 +85,9 @@ export function ClientDetail() {
         </Card>
       )}
 
-      {owned.length > 0 && (
-        <Card title="Horses owned">
-          <ul className="list">{owned.map((h) => <li key={h.id}><Link className="rowlink" to={`/horses/${h.id}`}><span className="grow">{h.name}</span>{h.lessonUse?.creditEligible && <Badge tone="gold">earns horse-use credit</Badge>}</Link></li>)}</ul>
+      {linked.length > 0 && (
+        <Card title="Horses">
+          <ul className="list">{linked.map(({ h, role }) => <li key={h.id}><Link className="rowlink" to={`/horses/${h.id}`}><HorseAvatar h={h} size={40} /><span className="grow"><span className="title">{h.name}</span><br /><span className="sub">{role}{h.stall ? ` · Stall ${h.stall}` : ''}</span></span>{h.lessonUse?.creditEligible && <Badge tone="gold">earns horse-use credit</Badge>}<span aria-hidden="true">›</span></Link></li>)}</ul>
           {boardCredits.data.length > 0 && <p className="small muted">Horse-use history: {boardCredits.data.length} entries, balance {formatCents(boardCredits.data.reduce((t, e) => t + e.amountCents, 0))}.</p>}
         </Card>
       )}
