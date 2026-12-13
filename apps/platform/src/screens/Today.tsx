@@ -7,7 +7,7 @@ import { useProfile } from '../lib/auth';
 import { useCol, useDocData } from '../lib/data';
 import { useCommand } from '../lib/commands';
 import { useModules } from '../lib/modules';
-import { balanceDue, useAccounts, useHorses, useRiders, useSummaries, type LessonDoc } from '../lib/lookups';
+import { useMoney, useAccounts, useHorses, useRiders, useSummaries, type LessonDoc } from '../lib/lookups';
 import { Card, Empty, Money, prettyDate } from '../ui/kit';
 
 const STATUS_TEXT: Record<string, string> = { completed: 'completed', settled: 'completed', canceled: 'canceled', cancelled: 'canceled', noShow: 'no-show', no_show: 'no-show' };
@@ -53,7 +53,9 @@ export function Today() {
     if (!confirm(`Add a ${formatCents(policy.lateFeeCents)} late fee to ${accounts.byId[i.accountId]?.name ?? 'this client'}? It goes on their next invoice. Nothing is sent.`)) return;
     void run('Add late fee', recordCharges, { accountId: i.accountId, day: today, sourceType: 'lateFee', sourceId: feeSource(i.id), lines: [{ key: 'fee', qty: 1, unitCents: policy.lateFeeCents, category: 'other', description: `Late fee: invoice ${i.number ?? ''} due ${formatDay(i.dueDate, 'medium')}`.replace('  ', ' ') }] });
   };
-  const owing = summaries.data.filter((s) => balanceDue(s) > 0).sort((a, b) => balanceDue(b) - balanceDue(a));
+  const money = useMoney(can(me, 'finance'));
+  const owing = Object.entries(money.byAccount).filter(([, p]) => p.unpaidCents > 0).sort((a, b) => b[1].unpaidCents - a[1].unpaidCents);
+  const notYet = money.total.unbilledCents + money.total.draftCents;
   const lowCredits = summaries.data.filter((s) => (s.lessonCredits ?? 0) === 1);
   const todays = [...lessons.data].sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''));
   const first = me.displayName.split(' ')[0];
@@ -83,7 +85,7 @@ export function Today() {
         <Card title="Needs attention" className="attention">
           <ul className="list">
             {pending.data.length > 0 && <li><div className="grow"><div className="title">{pending.data.length} past lesson{pending.data.length > 1 ? 's' : ''} not yet completed or canceled</div></div><Link className="btn btn-quiet btn-sm" to="/lessons?view=past">Review</Link></li>}
-            {overdue.length > 0 && <li><div className="grow"><div className="title">{overdue.length} overdue invoice{overdue.length > 1 ? 's' : ''}</div><div className="sub">{formatCents(overdue.reduce((t, i) => t + i.totalCents - i.paidCents - i.creditedCents, 0))} outstanding</div></div><Link className="btn btn-quiet btn-sm" to="/money">Open</Link></li>}
+            {overdue.length > 0 && <li><div className="grow"><div className="title">{money.total.overdueCount || overdue.length} overdue invoice{(money.total.overdueCount || overdue.length) > 1 ? 's' : ''}</div><div className="sub">{formatCents(money.total.overdueCents)} past due</div></div><Link className="btn btn-quiet btn-sm" to="/finances">Open</Link></li>}
             {lateCandidates.map((i) => <li key={`late-${i.id}`}><div className="grow"><div className="title">Late fee suggested: {accounts.byId[i.accountId]?.name ?? 'Client'}</div><div className="sub">Board invoice {i.number} is {daysBetween(i.dueDate, today)} days past due · {formatCents(policy.lateFeeCents)}</div></div><button className="btn btn-quiet btn-sm" onClick={() => addLateFee(i)}>Add fee</button></li>)}
             {on('boarding') && !boardRun.loading && boardRun.data?.status !== 'finalized' && <li><div className="grow"><div className="title">Board for {prettyDate(`${month}-01`, { month: 'long' })} {boardRun.data ? 'is in progress' : 'has not been run'}</div><div className="sub">Due {formatDay(boardDueDate(month, normalizeBoarding(boardPolicy.data)), 'long')}</div></div><Link className="btn btn-quiet btn-sm" to="/boarding/batch">Run</Link></li>}
             {careDue.map((v) => <li key={v.id}><div className="grow"><div className="title">Care visit with {v.providerName} ({formatDay(v.date, 'short')})</div><div className="sub">{v.status === 'planned' ? 'Enter actual amounts' : v.lines.some((l) => l.billTo === 'owner' && !l.chargeId && (l.actualCents ?? l.estimateCents) > 0) ? 'Bill the owners' : !(v.providerExpenseIds ?? []).length ? 'Pay the provider' : 'Ready to close'}</div></div><Link className="btn btn-quiet btn-sm" to={`/care/${v.id}`}>Open</Link></li>)}
@@ -114,8 +116,8 @@ export function Today() {
           {on('lessons') && <Link to="/lessons/new">Lesson</Link>}
           {on('lessons') && <Link to="/clients?action=package">Package</Link>}
           {on('invoices') && <Link to="/clients?action=payment">Payment</Link>}
-          {on('invoices') && <Link to="/money">Invoice</Link>}
-          {on('expenses') && <Link to="/money/expense">Expense</Link>}
+          {on('invoices') && <Link to="/finances">Invoice</Link>}
+          {on('expenses') && <Link to="/finances/expense">Expense</Link>}
           <Link to="/clients/new">Client</Link>
           <Link to="/horses/new">Horse</Link>
           {on('care') && <Link to="/care/new">Horse care</Link>}
@@ -123,11 +125,15 @@ export function Today() {
         </div>
       </Card>
 
-      <Card title="Balances owed" action={<Link className="small" to="/clients">All clients</Link>}>
-        {owing.length === 0 ? <Empty>No outstanding balances.</Empty> : (
-          <ul className="list">{owing.slice(0, 6).map((s) => <li key={s.id}><Link className="rowlink" to={`/clients/${s.id}`}><span className="grow">{accounts.byId[s.id]?.name ?? 'Client'}</span><Money c={balanceDue(s)} /></Link></li>)}</ul>
+      {can(me, 'finance') && <Card title="Unpaid invoices" action={<Link className="small" to="/finances">Finances</Link>}>
+        {owing.length === 0 ? <Empty>No unpaid invoices.</Empty> : (
+          <ul className="list">
+            {owing.slice(0, 6).map(([id, p]) => <li key={id}><Link className="rowlink" to={`/clients/${id}`}><span className="grow">{accounts.byId[id]?.name ?? 'Client'}{p.overdueCents > 0 && <><br /><span className="sub error-text">{formatCents(p.overdueCents)} overdue</span></>}</span><Money c={p.unpaidCents} /></Link></li>)}
+            <li className="total-row"><span className="grow"><strong>Total unpaid</strong></span><strong className="num" data-testid="today-unpaid">{formatCents(money.total.unpaidCents)}</strong></li>
+          </ul>
         )}
-      </Card>
+        {notYet > 0 && <p className="small muted" style={{ marginBottom: 0 }}><Link to="/finances?tab=unbilled">Not invoiced yet: <span className="num">{formatCents(notYet)}</span></Link>{money.total.draftCount > 0 ? ` (including ${money.total.draftCount} draft invoice${money.total.draftCount > 1 ? 's' : ''})` : ''}. Not counted as unpaid until invoiced.</p>}
+      </Card>}
     </main>
   );
 }

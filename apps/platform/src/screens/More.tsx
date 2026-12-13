@@ -12,7 +12,7 @@ export function More() {
   const items: [string, string, string, boolean][] = [
     ['/boarding', 'Boarding', 'Horses in board, monthly billing', on('boarding')],
     ['/care', 'Horse care', 'Farrier, vet and dental visits', on('care')],
-    ['/money/expense', 'Record an expense', 'Feed, hay, supplies and more', on('expenses')],
+    ['/finances/expense', 'Record an expense', 'Feed, hay, supplies and more', on('expenses')],
     ['/studio', 'Website', 'Pages, announcements, testimonials', on('website') && can(me, 'website')],
     ['/settings', 'Settings', 'Your barn, boarding, billing, services', me.role === 'owner'],
     ['/settings/account', 'Account & security', 'Sign-in and this device', true],
@@ -46,7 +46,7 @@ function SampleDataCard() {
     try {
       const m = await import('../lib/demoData');
       await m.loadSampleData(setMsg);
-      setMsg('Sample data added. Explore Today, Clients, Money and Horse care.');
+      setMsg('Sample data added. Explore Today, Clients, Horses and Finances.');
     } catch (e) { setMsg((e as Error).message); } finally { setBusy(false); }
   };
   return (

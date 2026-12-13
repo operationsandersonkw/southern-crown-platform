@@ -138,7 +138,7 @@ export function BoardBatch() {
         {batch && <div className="notice" style={{ marginTop: 10 }}><strong>{batch.done} of {batch.total} done</strong>{batch.log.map((l, i) => <div key={i} className="small">{l}</div>)}</div>}
       </Card>
       <div className="actions">
-        <Link className="btn btn-quiet" to="/money">Review and finalize invoices</Link>
+        <Link className="btn btn-quiet" to="/finances">Review and finalize invoices</Link>
         {run.data?.status !== 'finalized' && progress.data.length > 0 && <button className="btn btn-secondary" onClick={() => runCmd(`Finalize board for ${month}`, setBoardRunStatus, { month, status: 'finalized' })}>Mark month finalized</button>}
       </div>
     </Page>

@@ -33,7 +33,7 @@ export function Shell() {
     { to: '/lessons', label: 'Lessons', k: 'lessons', show: on('lessons') },
     { to: '/clients', label: 'Clients', k: 'clients', show: true },
     { to: '/horses', label: 'Horses', k: 'horses', show: true, active: horsesArea },
-    { to: '/money', label: 'Money', k: 'money', show: on('invoices') },
+    { to: '/finances', label: 'Finances', k: 'money', show: on('invoices') },
   ];
   // Desktop side navigation: the same main tabs plus the places that live under them on a phone.
   const side: { to: string; label: string; k: keyof typeof I; show: boolean; sub?: boolean }[] = [
@@ -43,7 +43,7 @@ export function Shell() {
     { to: '/horses', label: 'Horses', k: 'horses', show: true },
     { to: '/boarding', label: 'Boarding', k: 'boarding', show: on('boarding'), sub: true },
     { to: '/care', label: 'Farrier, vet & dental', k: 'care', show: on('care'), sub: true },
-    { to: '/money', label: 'Money', k: 'money', show: on('invoices') },
+    { to: '/finances', label: 'Finances', k: 'money', show: on('invoices') },
     { to: '/studio', label: 'Website', k: 'web', show: on('website') && can(me, 'website') },
     { to: '/settings', label: 'Settings', k: 'settings', show: me.role === 'owner' },
     { to: '/more', label: 'More', k: 'more', show: true },

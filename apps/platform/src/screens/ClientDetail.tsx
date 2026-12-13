@@ -4,14 +4,14 @@ import { addDoc, collection, doc, serverTimestamp, updateDoc, where } from 'fire
 import {
   addTradeCredit, correctBoardCharge, formatCents, invoiceStatus, parseDollars, recordOpeningBalance, recordPackagePurchase, recordPayment,
   suggestAllocation, todayInBusinessTz, type BoardCredit, type Charge, type CoverMode, type CreditLot, type Invoice, type Payment,
-  methodName,
+  methodName, moneyPosition,
 } from '@sce/domain';
 import { db } from '../lib/firebase';
 import { useProfile } from '../lib/auth';
 import { useCol, useDocData, type Row, cref } from '../lib/data';
 import { useCommand } from '../lib/commands';
 import { useModules } from '../lib/modules';
-import { balanceDue, useCatalog, useHorses, useRiders, type Account, type LessonDoc, type Summary } from '../lib/lookups';
+import { useCatalog, useHorses, useRiders, type Account, type LessonDoc, type Summary } from '../lib/lookups';
 import { Badge, Card, Empty, Field, Money, Page, prettyDate, Segmented, Select } from '../ui/kit';
 import { FormSheet } from '../ui/FormSheet';
 import { HorseAvatar } from '../ui/HorsePortrait';
@@ -44,7 +44,7 @@ export function ClientDetail() {
   if (!account.data) return <Page title="Client" back="/clients"><Empty>{account.error ?? 'This client was not found.'}</Empty></Page>;
   const a = account.data;
   const s: Summary = summary.data ?? {};
-  const due = balanceDue(s);
+  const pos = moneyPosition({ charges: charges.data, invoices: invoices.data.filter((i) => i.status !== 'void'), credits: [{ id, ...s }] }, today, id);
   const openCharges = charges.data.filter((c) => c.status === 'open').sort((x, y) => x.date.localeCompare(y.date));
   const openInvoices = invoices.data.filter((i) => i.status === 'finalized' && i.totalCents - i.paidCents - i.creditedCents > 0).sort((x, y) => x.dueDate.localeCompare(y.dueDate));
   const activeLots = lots.data.filter((l) => l.remainingUnits > 0).sort((x, y) => x.date.localeCompare(y.date));
@@ -59,10 +59,11 @@ export function ClientDetail() {
     <Page title={a.name} back="/clients">
       <Card>
         <dl className="stat">
-          <div><dt>{due >= 0 ? 'Balance due' : 'In credit'}</dt><dd><Money c={Math.abs(due)} /></dd></div>
+          <div><dt>Unpaid invoices</dt><dd data-testid="client-unpaid"><Money c={pos.unpaidCents} /></dd>{pos.overdueCents > 0 && <span className="sub error-text"><Money c={pos.overdueCents} /> overdue</span>}</div>
+          {pos.unbilledCents + pos.draftCents > 0 && <div><dt>Not invoiced yet</dt><dd><Money c={pos.unbilledCents + pos.draftCents} /></dd></div>}
+          {pos.creditCents > 0 && <div><dt>Credit on account</dt><dd><Money c={pos.creditCents} /></dd><span className="sub">Applied to the next invoice when you choose</span></div>}
           <div><dt>Lesson credits</dt><dd>{s.lessonCredits ?? 0}</dd></div>
           {(s.boardCreditCents ?? 0) !== 0 && <div><dt>Horse-use credit</dt><dd><Money c={s.boardCreditCents} /></dd></div>}
-          {(s.unallocatedCents ?? 0) > 0 && <div><dt>Unapplied payments</dt><dd><Money c={s.unallocatedCents} /></dd></div>}
         </dl>
         <p className="muted small" style={{ marginBottom: 0 }}>{a.billingContact?.name}{a.billingContact?.phone ? ` · ${a.billingContact.phone}` : ''}{a.billingContact?.email ? ` · ${a.billingContact.email}` : ''}</p>
         <div className="actions">
@@ -93,15 +94,15 @@ export function ClientDetail() {
       )}
 
       <Card title="Not yet invoiced">
-        {openCharges.length === 0 ? <Empty>Nothing waiting to be invoiced.</Empty> : <ul className="list">{openCharges.map((c) => <li key={c.id}><div className="grow"><div className="title">{c.description}</div><div className="sub">{prettyDate(c.date)}</div></div><Money c={c.amountCents} /></li>)}</ul>}
-        {openCharges.length > 0 && on('invoices') && <Link className="btn btn-quiet btn-sm" to={`/money?account=${id}`}>Create invoice</Link>}
+        {openCharges.length === 0 ? <Empty>{pos.draftCount > 0 ? `Every charge is already on ${pos.draftCount === 1 ? 'a draft invoice' : `${pos.draftCount} draft invoices`} below. Finalize ${pos.draftCount === 1 ? 'it' : 'them'} to bill the client.` : 'No charges waiting. New lessons, board and care charges appear here until you invoice them.'}</Empty> : <ul className="list">{openCharges.map((c) => <li key={c.id}><div className="grow"><div className="title">{c.description}</div><div className="sub">{prettyDate(c.date)}</div></div><Money c={c.amountCents} /></li>)}</ul>}
+        {openCharges.length > 0 && on('invoices') && <Link className="btn btn-quiet btn-sm" to={`/finances?account=${id}`}>Create invoice</Link>}
       </Card>
 
       <Card title="Invoices">
         {invoices.data.filter((i) => i.status !== 'void').length === 0 ? <Empty>No invoices yet.</Empty> : (
           <ul className="list">{invoices.data.filter((i) => i.status !== 'void').sort((x, y) => y.issueDate.localeCompare(x.issueDate)).map((i) => {
             const st = invoiceStatus(i, today);
-            return <li key={i.id}><Link className="rowlink" to={`/money/invoice/${i.id}`}><span className="grow"><span className="title">{i.number ?? 'Draft'}</span><br /><span className="sub">{prettyDate(i.issueDate)} · due {prettyDate(i.dueDate)}</span></span><Badge tone={st === 'paid' ? 'good' : st === 'overdue' ? 'bad' : st === 'draft' ? 'neutral' : 'warn'}>{({ draft: 'Draft', unpaid: 'Unpaid', partial: 'Partly paid', overdue: 'Overdue', paid: 'Paid', void: 'Voided' } as Record<string, string>)[st] ?? st}</Badge> <Money c={i.totalCents} /></Link></li>;
+            return <li key={i.id}><Link className="rowlink" to={`/finances/invoice/${i.id}`}><span className="grow"><span className="title">{i.number ?? 'Draft'}</span><br /><span className="sub">{prettyDate(i.issueDate)} · due {prettyDate(i.dueDate)}</span></span><Badge tone={st === 'paid' ? 'good' : st === 'overdue' ? 'bad' : st === 'draft' ? 'neutral' : 'warn'}>{({ draft: 'Draft', unpaid: 'Unpaid', partial: 'Partly paid', overdue: 'Overdue', paid: 'Paid', void: 'Voided' } as Record<string, string>)[st] ?? st}</Badge> <Money c={i.totalCents} /></Link></li>;
           })}</ul>
         )}
       </Card>

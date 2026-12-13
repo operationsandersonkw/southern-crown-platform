@@ -27,7 +27,7 @@ for (const [name, engine, device] of runs) {
     t0 = Date.now();
     await page.locator('nav.tabbar').getByRole('link', { name: 'Clients' }).click();
     await page.getByRole('link', { name: /Grace Bennett/ }).filter({ hasText: '$75.00' }).waitFor({ timeout: 20000 });
-    await page.getByRole('link', { name: /Sophie Delgado/ }).filter({ hasText: '$890.00' }).waitFor({ timeout: 20000 });
+    await page.getByRole('link', { name: /Sophie Delgado/ }).filter({ hasText: '$730.00' }).waitFor({ timeout: 20000 });
     t.clientsMs = Date.now() - t0;
     t0 = Date.now();
     await page.reload();   // still on Clients: the same private demo comes back

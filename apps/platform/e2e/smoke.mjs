@@ -343,12 +343,12 @@ try {
   await page.getByText(/^Last downloaded /).waitFor();
   await shot('09d-settings-backups');
   await page.goto('http://127.0.0.1:5173/settings');
-  await page.getByRole('link', { name: /Services I offer/ }).waitFor();
+  await page.getByRole('link', { name: /Services/ }).first().waitFor();
   await shot('09c-settings-home');
 
   S('Today with attention items');
   await nav('Today');
-  await page.getByText('Balances owed').waitFor();
+  await page.getByText('Unpaid invoices').first().waitFor();
   await shot('10-today-end');
 
   S('demo sample data on a fresh database: balances match the engine');
@@ -368,8 +368,20 @@ try {
   await nav('Clients');
   const expectBalance = async (name, amount) => page.getByRole('link', { name: new RegExp(name) }).filter({ hasText: amount }).waitFor({ timeout: 10000 });
   await expectBalance('Grace Bennett', '$75.00');          // $150 of lessons, $75 paid
-  await expectBalance('Sophie Delgado', '$890.00');        // $750 board − $20 horse-use + $160 farrier
-  await expectBalance('Caroline Hayes', '$800.00');        // $750 board + $50 farrier
+  await expectBalance('Sophie Delgado', '$730.00');        // finalized board: $750 − $20 horse-use (farrier $160 is on a draft)
+  await expectBalance('Caroline Hayes', '$750.00');        // finalized board (farrier $50 is on a draft)
+
+  S('financial consistency: the same figure is the same amount on Today, Finances and client pages (R2-3)');
+  await page.getByRole('link', { name: /Sophie Delgado/ }).click();
+  await page.getByTestId('client-unpaid').getByText('$730.00').waitFor();
+  await page.locator('.stat', { hasText: 'Not invoiced yet' }).getByText('$160.00').waitFor();
+  await nav('Today');
+  await page.getByTestId('today-unpaid').getByText('$1,555.00').waitFor();   // 75 + 730 + 750; drafts excluded
+  await page.getByText(/Not invoiced yet: \$210\.00/).waitFor();           // farrier drafts 160 + 50
+  await nav('Finances');
+  await page.getByTestId('fin-unpaid').getByText('$1,555.00').waitFor();
+  await page.locator('.stat-tile', { hasText: 'Not invoiced yet' }).getByText('$210.00').waitFor();
+  await nav('Clients');
   await page.getByRole('link', { name: /The Whitfield Family/ }).click();
   await page.locator('.stat dd', { hasText: /^6$/ }).waitFor();   // 8-lesson package, 2 used
   await nav('Today');

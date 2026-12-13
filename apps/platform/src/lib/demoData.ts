@@ -237,7 +237,12 @@ export async function loadSampleData(progress: (msg: string) => void): Promise<v
   }
 
   progress('Monthly board');
-  for (const acc of [delgado.id, hayes.id]) await run(runBoardForAccount, { month: T.slice(0, 7), accountId: acc });
+  // Board is invoiced (finalized) so the sample shows real unpaid invoices; the farrier visit below stays
+  // on draft care invoices, so "Not invoiced yet" has something in it too.
+  for (const acc of [delgado.id, hayes.id]) {
+    const bp = await run(runBoardForAccount, { month: T.slice(0, 7), accountId: acc });
+    await run(finalizeInvoice, { invoiceId: idIn(bp, 'invoices'), snapshot });
+  }
 
   progress('Farrier visit');
   const visitId = newId();

@@ -11,3 +11,4 @@ export * from './commands/board';
 export * from './commands/misc';
 export * from './commands/care';
 export * from './commands/corrections';
+export * from './moneyPosition';

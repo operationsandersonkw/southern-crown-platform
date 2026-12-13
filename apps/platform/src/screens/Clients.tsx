@@ -3,13 +3,15 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { cref } from '../lib/data';
-import { useProfile } from '../lib/auth';
-import { balanceDue, useAccounts, useSummaries } from '../lib/lookups';
+import { useAccounts, useMoney, useSummaries } from '../lib/lookups';
+import { can, useProfile } from '../lib/auth';
 import { Badge, Card, Empty, Field, Money, Page, Segmented, TextArea } from '../ui/kit';
 
 export function Clients() {
   const accounts = useAccounts();
   const summaries = useSummaries();
+  const me = useProfile();
+  const money = useMoney(can(me, 'finance'));
   const [params] = useSearchParams();
   const action = params.get('action');
   const [q, setQ] = useState('');
@@ -23,11 +25,11 @@ export function Clients() {
           <ul className="list">
             {list.map((a) => {
               const s = summaries.byId[a.id];
-              const due = balanceDue(s);
+              const m = money.of(a.id);
               return (
                 <li key={a.id}><Link className="rowlink" to={`/clients/${a.id}${action ? `?action=${action}` : ''}`}>
                   <span className="grow"><span className="title">{a.name}</span><br /><span className="sub">{a.type === 'family' ? 'Family' : 'Individual'}{(s?.lessonCredits ?? 0) > 0 ? ` · ${s?.lessonCredits} lesson credit${s?.lessonCredits === 1 ? '' : 's'}` : ''}{a.status === 'prospective' ? ' · prospective' : ''}</span></span>
-                  {due > 0 ? <Money c={due} /> : due < 0 ? <Badge tone="good">credit <Money c={-due} /></Badge> : null}
+                  {m.unpaidCents > 0 ? <Money c={m.unpaidCents} /> : m.creditCents > 0 ? <Badge tone="good">credit <Money c={m.creditCents} /></Badge> : null}
                 </Link></li>
               );
             })}

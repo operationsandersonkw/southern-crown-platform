@@ -7,7 +7,7 @@ import {
   runBoardForAccount, correctBoardCharge, setBoardRunStatus,
   recordCharges, recordExpense, reverseExpense, adjustHorseUseCredit, recordOpeningBalance,
   saveCareVisit, billCareVisit, recordCareActuals, payCareProvider, reconcileCareVisit, type CareVisit,
-  accountPosition, accountStatement, cashSummary, chargesByCategory,
+  accountPosition, accountStatement, moneyPosition, cashSummary, chargesByCategory,
   type Charge, type Invoice, type Payment, type CreditMemo, type CreditLot, type BoardCredit, type Allocation,
 } from '../src';
 
@@ -42,6 +42,12 @@ function checkInvariants() {
     expect(s.unappliedCreditCents ?? 0, `${acc} unapplied cache`).toBe(p.unappliedCreditCents);
     expect(s.lessonCredits ?? 0, `${acc} credits cache`).toBe(p.lessonCredits + p.tradeCredits);
     expect(s.boardCreditCents ?? 0, `${acc} horse-use cache`).toBe(p.horseUseCents);
+  }
+  // R2-3: the shared money figures always add back up to the ledger balance.
+  for (const acc of ['acc1', 'acc2']) {
+    type Summary = { id: string; unallocatedCents?: number; unappliedCreditCents?: number };
+    const m = moneyPosition({ charges: store.all<Charge>('charges'), invoices: store.all<Invoice>('invoices').filter((i) => i.status !== 'void'), credits: store.all<Summary>('accountSummaries') }, TODAY, acc);
+    expect(m.unbilledCents + m.draftCents + m.unpaidCents - m.creditCents, `${acc} money figures add up`).toBe(position(acc).balanceDueCents);
   }
   const allocs = store.all<Allocation & { id: string }>('allocations');
   for (const inv of store.all<Invoice & { id: string }>('invoices')) {

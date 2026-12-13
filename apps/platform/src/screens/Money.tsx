@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { where } from 'firebase/firestore';
 import {
   createDraftInvoice, discardDraftInvoice, EXPENSE_CATEGORIES, finalizeInvoice, formatCents, invoiceStatus, invoiceTotals, parseDollars,
-  recordExpense, todayInBusinessTz, voidInvoice, formatDay, formatPeriod, type Charge, type Invoice,
+  recordExpense, moneyPosition, todayInBusinessTz, voidInvoice, formatDay, formatPeriod, type Charge, type Invoice,
 } from '@sce/domain';
 import { useCol, useDocData } from '../lib/data';
 import { download, pdfDate, renderPdf, shareOrDownload, type PdfDoc } from '../lib/pdf';
@@ -27,7 +27,7 @@ export function Money() {
   const today = todayInBusinessTz();
   const [params] = useSearchParams();
   const focus = params.get('account');
-  const [tab, setTab] = useState<'unbilled' | 'invoices'>(focus ? 'unbilled' : 'invoices');
+  const [tab, setTab] = useState<'unbilled' | 'invoices'>(focus || params.get('tab') === 'unbilled' ? 'unbilled' : 'invoices');
   const [filter, setFilter] = useState<'attention' | 'unpaid' | 'paid' | 'all'>('attention');
   const accounts = useAccounts();
   const open = useCol<Charge>('charges', [where('status', '==', 'open')], 'open');
@@ -45,6 +45,8 @@ export function Money() {
   const overdue = unpaid.filter((i) => st(i) === 'overdue');
   const shown = (filter === 'attention' ? [...drafts, ...overdue] : filter === 'unpaid' ? unpaid : filter === 'paid' ? live.filter((i) => st(i) === 'paid') : invoices.data)
     .sort((a, b) => (a.status === 'draft' ? -1 : b.status === 'draft' ? 1 : b.issueDate.localeCompare(a.issueDate)));
+  const summaries = useCol<{ unallocatedCents?: number; unappliedCreditCents?: number }>('accountSummaries');
+  const pos = moneyPosition({ charges: open.data, invoices: live, credits: summaries.data }, today);
   const isPicked = (c: { id: string }) => picked[c.id] !== false;   // everything is included unless unticked
 
   const invoiceFor = async (accountId: string, ids: string[]) => {
@@ -54,12 +56,13 @@ export function Money() {
   };
 
   return (
-    <Page title="Money" action={<Link className="btn btn-quiet btn-sm" to="/money/expense">+ Expense</Link>}>
+    <Page title="Finances" action={<Link className="btn btn-quiet btn-sm" to="/finances/expense">+ Expense</Link>}>
       <div className="stats3">
-        <button className="stat-tile" onClick={() => { setTab('invoices'); setFilter('unpaid'); }}><span className="qf-label">Owed to you</span><span className="stat-num">{formatCents(unpaid.reduce((t, i) => t + owed(i), 0))}</span><span className="sub">{unpaid.length} invoice{unpaid.length === 1 ? '' : 's'}</span></button>
-        <button className={`stat-tile${overdue.length ? ' bad' : ''}`} onClick={() => { setTab('invoices'); setFilter('attention'); }}><span className="qf-label">Overdue</span><span className="stat-num">{formatCents(overdue.reduce((t, i) => t + owed(i), 0))}</span><span className="sub">{overdue.length} invoice{overdue.length === 1 ? '' : 's'}</span></button>
-        <button className="stat-tile" onClick={() => setTab('unbilled')}><span className="qf-label">Not invoiced yet</span><span className="stat-num">{formatCents(open.data.reduce((t, c) => t + c.amountCents, 0))}</span><span className="sub">{open.data.length} charge{open.data.length === 1 ? '' : 's'}</span></button>
+        <button className="stat-tile" onClick={() => { setTab('invoices'); setFilter('unpaid'); }}><span className="qf-label">Unpaid invoices</span><span className="stat-num" data-testid="fin-unpaid">{formatCents(pos.unpaidCents)}</span><span className="sub">{pos.unpaidCount} invoice{pos.unpaidCount === 1 ? '' : 's'}</span></button>
+        <button className={`stat-tile${pos.overdueCount ? ' bad' : ''}`} onClick={() => { setTab('invoices'); setFilter('attention'); }}><span className="qf-label">Overdue</span><span className="stat-num">{formatCents(pos.overdueCents)}</span><span className="sub">{pos.overdueCount} invoice{pos.overdueCount === 1 ? '' : 's'}</span></button>
+        <button className="stat-tile" onClick={() => setTab(pos.unbilledCount ? 'unbilled' : 'invoices')}><span className="qf-label">Not invoiced yet</span><span className="stat-num">{formatCents(pos.unbilledCents + pos.draftCents)}</span><span className="sub">{[pos.unbilledCount ? `${pos.unbilledCount} charge${pos.unbilledCount === 1 ? '' : 's'}` : '', pos.draftCount ? `${pos.draftCount} draft${pos.draftCount === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || 'Nothing waiting'}</span></button>
       </div>
+      <p className="hint" style={{ marginTop: -4 }}>Unpaid invoices are finalized invoices not yet paid. Drafts and charges not on an invoice are “Not invoiced yet” and are not counted as owed.{pos.creditCents > 0 ? ` Clients also hold ${formatCents(pos.creditCents)} of credit not yet applied.` : ''}</p>
       <div style={{ marginBottom: 12 }}><Segmented label="Show" value={tab} onChange={setTab} options={[{ value: 'invoices', label: 'Invoices' }, { value: 'unbilled', label: `Ready to invoice (${byAccount.size})` }]} /></div>
       {tab === 'unbilled' ? (groups.length === 0 ? <Card><Empty>Every charge is on an invoice.</Empty></Card> : groups.map(([acc, cs]) => {
         const sorted = [...cs].sort((a, b) => a.date.localeCompare(b.date));
@@ -82,7 +85,7 @@ export function Money() {
             {shown.length === 0 ? <Empty>{filter === 'attention' ? 'Nothing needs attention. No drafts and nothing overdue.' : 'No invoices here.'}</Empty> : (
               <ul className="list">{shown.map((i) => {
                 const s0 = st(i);
-                return <li key={i.id}><button className="rowlink linkish-row" onClick={() => nav(`/money/invoice/${i.id}`)}><span className="grow"><span className="title">{accounts.byId[i.accountId]?.name ?? 'Client'}</span><br /><span className="sub">{i.number ?? 'Draft, not sent yet'} · {formatDay(i.issueDate, 'short')}{s0 === 'unpaid' || s0 === 'partial' || s0 === 'overdue' ? ` · ${dueWords(i, today)}` : ''}</span></span>
+                return <li key={i.id}><button className="rowlink linkish-row" onClick={() => nav(`/finances/invoice/${i.id}`)}><span className="grow"><span className="title">{accounts.byId[i.accountId]?.name ?? 'Client'}</span><br /><span className="sub">{i.number ?? 'Draft, not sent yet'} · {formatDay(i.issueDate, 'short')}{s0 === 'unpaid' || s0 === 'partial' || s0 === 'overdue' ? ` · ${dueWords(i, today)}` : ''}</span></span>
                   <span className="inv-right"><M c={s0 === 'partial' || s0 === 'overdue' ? owed(i) : i.totalCents} /><Badge tone={tone(s0)}>{STATUS_LABEL[s0] ?? s0}</Badge></span></button></li>;
               })}</ul>
             )}
@@ -104,7 +107,7 @@ export function InvoiceView() {
   const draftCharges = useCol<Charge>('charges', [where('invoiceId', '==', id)], id);
   const { run } = useCommand();
   const [pdfBusy, setPdfBusy] = useState(false);
-  if (!inv.data) return <Page title="Invoice" back="/money"><Empty>{inv.loading ? 'Loading…' : 'Not found.'}</Empty></Page>;
+  if (!inv.data) return <Page title="Invoice" back="/finances"><Empty>{inv.loading ? 'Loading…' : 'Not found.'}</Empty></Page>;
   const i = inv.data;
   const st = invoiceStatus(i, today);
   const lines = i.status === 'draft' ? draftCharges.data.filter((c) => c.status === 'invoiced').map((c) => ({ chargeId: c.id, date: c.date, description: c.description, amountCents: c.amountCents })) : (i.lines ?? []);
@@ -148,7 +151,7 @@ export function InvoiceView() {
   };
   const step = i.status === 'draft' ? 1 : st === 'paid' ? 4 : 3;
   return (
-    <Page title={i.number ? `Invoice ${i.number}` : 'Draft invoice'} back="/money">
+    <Page title={i.number ? `Invoice ${i.number}` : 'Draft invoice'} back="/finances">
       {i.status !== 'void' && <ol className="steps" aria-label="Invoice steps">
         {['Review', 'Finalize', 'Share', 'Paid'].map((n, k) => <li key={n} className={k + 1 < step || (k + 1 === 4 && step === 4) ? 'done' : k + 1 === step ? 'now' : ''}><span>{k + 1 < step || (step === 4 && k === 3) ? '✓' : k + 1}</span>{n}</li>)}
       </ol>}
@@ -165,7 +168,7 @@ export function InvoiceView() {
       </Card>
       <div className="actions">
         {i.status === 'draft' && <button className="btn btn-primary" onClick={async () => { if (await finalize()) toast('Invoice finalized. Share it when you are ready.'); }}>Finalize invoice</button>}
-        {i.status === 'draft' && <button className="btn btn-quiet" onClick={async () => { if (await run('Discard draft', discardDraftInvoice, { invoiceId: id })) nav('/money'); }}>Discard draft</button>}
+        {i.status === 'draft' && <button className="btn btn-quiet" onClick={async () => { if (await run('Discard draft', discardDraftInvoice, { invoiceId: id })) nav('/finances'); }}>Discard draft</button>}
         {i.status === 'finalized' && st !== 'paid' && <Link className="btn btn-primary" to={`/clients/${i.accountId}?action=payment`}>Record a payment</Link>}
         {i.status === 'finalized' && i.paidCents === 0 && i.creditedCents === 0 && <button className="btn btn-danger" onClick={() => { const r = prompt('Why void this invoice? Its charges return to "not invoiced" and the number is not reused.'); if (r?.trim()) void run('Void invoice', voidInvoice, { invoiceId: id, reason: r }); }}>Void</button>}
       </div>
@@ -189,8 +192,8 @@ export function ExpenseForm() {
   const methods = (settings.data?.paymentMethods ?? []).filter((m) => m.enabled);
   const [f, setF] = useState({ datePaid: todayInBusinessTz(), vendor: '', categoryId: 'feed', amount: '', method: '', description: '', reimbursable: false });
   return (
-    <Page title="Expense" back="/money">
-      <form onSubmit={async (e) => { e.preventDefault(); if (await run('Record expense', recordExpense, { datePaid: f.datePaid, vendor: f.vendor, categoryId: f.categoryId, amountCents: parseDollars(f.amount), method: f.method || methods[0]?.id || 'cash', description: f.description, reimbursable: f.reimbursable })) nav('/money'); }}>
+    <Page title="Expense" back="/finances">
+      <form onSubmit={async (e) => { e.preventDefault(); if (await run('Record expense', recordExpense, { datePaid: f.datePaid, vendor: f.vendor, categoryId: f.categoryId, amountCents: parseDollars(f.amount), method: f.method || methods[0]?.id || 'cash', description: f.description, reimbursable: f.reimbursable })) nav('/finances'); }}>
         <Card>
           <p className="hint" style={{ marginTop: 0 }}>Record an expense when it is actually paid.</p>
           <div className="row2"><Field label="Amount paid" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} required placeholder="0.00" /><Field label="Date paid" type="date" value={f.datePaid} onChange={(e) => setF({ ...f, datePaid: e.target.value })} required /></div>

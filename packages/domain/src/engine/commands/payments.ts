@@ -1,3 +1,4 @@
+import { methodName } from '../../format';
 /** Cash receipts, allocations, credits applied and refunds (I3, P2, P3, P13). */
 import type { Day } from '../../dates';
 import { Doc, EngineError, PostingPlan } from '../plan';
@@ -35,7 +36,7 @@ export async function recordPayment(ctx: Ctx, input: PaymentInput): Promise<Post
   b.effects.cashInCents += input.amountCents;
   bumpMonth(b, input.day, { cashInCents: input.amountCents });
   bumpAccount(b, input.accountId, { unallocated: input.amountCents });
-  b.line({ label: `Cash received (${input.method})`, amountCents: input.amountCents, kind: 'cash' });
+  b.line({ label: `Payment received · ${methodName(input.method)}`, amountCents: input.amountCents, kind: 'cash' });
   await allocate(b, { type: 'payment', id, accountId: input.accountId }, input.allocations, input.day);
   if (input.amountCents - allocated > 0) b.line({ label: 'Kept on the account as unallocated payment', amountCents: input.amountCents - allocated, kind: 'info' });
   return b.finish(`Payment ${(input.amountCents / 100).toFixed(2)} (${input.method})`);
@@ -123,7 +124,7 @@ export async function refundPayment(ctx: Ctx, input: { paymentId: string; amount
   b.effects.cashOutCents += input.amountCents;
   bumpMonth(b, input.day, { refundsCents: input.amountCents });
   bumpAccount(b, pay.data.accountId, { unallocated: -input.amountCents });
-  b.line({ label: `Refund (${input.method})`, amountCents: -input.amountCents, kind: 'cash' });
+  b.line({ label: `Refund · ${methodName(input.method)}`, amountCents: -input.amountCents, kind: 'cash' });
   return b.finish(`Refund ${(input.amountCents / 100).toFixed(2)}: ${input.reason}`);
 }
 

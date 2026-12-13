@@ -1,6 +1,6 @@
 import { UpdateNotice } from './ui/UpdateNotice';
 import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth, useProfile } from './lib/auth';
 import { CommandProvider } from './lib/commands';
 import { useDocData } from './lib/data';
@@ -71,9 +71,10 @@ function Main() {
           <Route path="horses/feed-chart" element={<FeedChart />} />
           <Route path="horses/:id" element={<HorseProfile />} />
           <Route path="horses/:id/edit" element={<HorseForm />} />
-          <Route path="money" element={<Money />} />
-          <Route path="money/invoice/:id" element={<InvoiceView />} />
-          <Route path="money/expense" element={<ExpenseForm />} />
+          <Route path="finances" element={<Money />} />
+          <Route path="finances/invoice/:id" element={<InvoiceView />} />
+          <Route path="finances/expense" element={<ExpenseForm />} />
+          <Route path="money/*" element={<OldMoneyLink />} />
           <Route path="boarding" element={<Boarding />} />
           <Route path="boarding/batch" element={<BoardBatch />} />
           <Route path="care" element={<Care />} />
@@ -111,6 +112,12 @@ function Gate() {
     case 'notInvited': return <NotInvited email={state.user.email ?? ''} />;
     case 'ready': return <Ready />;
   }
+}
+
+/** Links saved before "Money" was renamed "Finances" keep working. */
+function OldMoneyLink() {
+  const loc = useLocation();
+  return <Navigate replace to={loc.pathname.replace(/^\/money/, '/finances') + loc.search} />;
 }
 
 export function App() {

@@ -1,6 +1,6 @@
 import { formatCents, type PostingPlan } from '@sce/domain';
 
-const KIND_LABEL: Record<string, string> = { cash: 'Cash', noncash: 'Noncash', credit: 'Credits', charge: 'Charge' };
+// Lines describe themselves; the kind only sets a quiet style (no repeated word in front of the label).
 
 export function PreviewSheet({ title, plan, notice, busy, onConfirm, onCancel }: { title: string; plan: PostingPlan; notice?: string; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
   const e = plan.effects;
@@ -13,15 +13,16 @@ export function PreviewSheet({ title, plan, notice, busy, onConfirm, onCancel }:
         <ul className="preview-lines">
           {plan.preview.map((l, i) => (
             <li key={i} className={`pl pl-${l.kind ?? 'info'}`}>
-              <span>{l.kind && KIND_LABEL[l.kind] && <span className="pl-kind">{KIND_LABEL[l.kind]}</span>}{l.label}</span>
+              <span>{l.label}</span>
               {l.amountCents != null && <strong className="num">{formatCents(l.amountCents)}</strong>}
               {l.units != null && l.amountCents == null && <strong className="num">{l.units > 0 ? '+' : ''}{l.units}</strong>}
             </li>
           ))}
         </ul>
         <dl className="effects">
-          {e.receivableCents !== 0 && <><dt>Client owes</dt><dd className="num">{e.receivableCents > 0 ? '+' : ''}{formatCents(e.receivableCents)}</dd></>}
-          {e.cashInCents !== 0 && <><dt>Cash received</dt><dd className="num">{formatCents(e.cashInCents)}</dd></>}
+          {e.receivableCents > 0 && <><dt>Adds to what the client owes</dt><dd className="num">{formatCents(e.receivableCents)}</dd></>}
+          {e.receivableCents < 0 && <><dt>Reduces what the client owes</dt><dd className="num">{formatCents(-e.receivableCents)}</dd></>}
+          {e.cashInCents !== 0 && <><dt>Money received</dt><dd className="num">{formatCents(e.cashInCents)}</dd></>}
           {e.cashOutCents !== 0 && <><dt>Cash paid out</dt><dd className="num">{formatCents(e.cashOutCents)}</dd></>}
           {e.lessonCredits !== 0 && <><dt>Lesson credits</dt><dd className="num">{e.lessonCredits > 0 ? '+' : ''}{e.lessonCredits}</dd></>}
           {e.horseUseCents !== 0 && <><dt>Horse-use credit</dt><dd className="num">{formatCents(e.horseUseCents)}</dd></>}

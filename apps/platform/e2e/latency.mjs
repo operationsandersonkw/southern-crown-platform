@@ -65,7 +65,7 @@ try {
   await vp.reload();
   await vp.getByText('Lily Whitfield on Pepper').waitFor({ timeout: 120000 });
   out.visitorReloadToTodayMs = Date.now() - t;
-  for (const [tab, text] of [['Clients', /Grace Bennett/], ['Money', /Invoices|Outstanding|Owed/i], ['Lessons', /Lily Whitfield/]]) {
+  for (const [tab, text] of [['Clients', /Grace Bennett/], ['Finances', /Invoices|Unpaid/i], ['Lessons', /Lily Whitfield/]]) {
     t = Date.now();
     await vp.locator('nav.tabbar').getByRole('link', { name: tab }).click();
     await vp.getByText(text).first().waitFor({ timeout: 60000 });

@@ -1,5 +1,6 @@
 import { where } from 'firebase/firestore';
 import { useCol, type Row } from './data';
+import { moneyPositions, todayInBusinessTz, type Charge, type Invoice, type MoneyPosition } from '@sce/domain';
 
 export interface Account { name: string; type?: 'individual' | 'family'; status: string; billingContact?: { name?: string; phone?: string; email?: string }; notes?: string }
 export interface Rider { accountId: string; name: string; active: boolean; level?: string }
@@ -43,4 +44,17 @@ export function useSummaries() {
   const s = useCol<Summary>('accountSummaries');
   return { ...s, byId: Object.fromEntries(s.data.map((x) => [x.id, x])) as Record<string, Row<Summary>> };
 }
+/**
+ * The money figures for every screen (R2-3), from the one shared definition in @sce/domain.
+ * Pass enabled=false for people without finance access.
+ */
+export function useMoney(enabled = true) {
+  const open = useCol<Charge>(enabled ? 'charges' : null, [where('status', '==', 'open')], 'money-open');
+  const invoices = useCol<Invoice>(enabled ? 'invoices' : null, [where('status', 'in', ['draft', 'finalized'])], 'money-inv');
+  const summaries = useCol<Summary>(enabled ? 'accountSummaries' : null);
+  const { total, byAccount } = moneyPositions({ charges: open.data, invoices: invoices.data, credits: summaries.data }, todayInBusinessTz());
+  const empty: MoneyPosition = { unbilledCents: 0, unbilledCount: 0, draftCents: 0, draftCount: 0, unpaidCents: 0, unpaidCount: 0, overdueCents: 0, overdueCount: 0, creditCents: 0 };
+  return { loading: open.loading || invoices.loading || summaries.loading, total, byAccount, of: (id: string) => byAccount[id] ?? empty };
+}
+/** Ledger balance (includes charges not yet invoiced). Used by statements only; screens use useMoney. */
 export const balanceDue = (s?: Summary) => (s?.receivableCents ?? 0) - (s?.unallocatedCents ?? 0) - (s?.unappliedCreditCents ?? 0);
