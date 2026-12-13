@@ -36,6 +36,7 @@ export function ClientDetail() {
   const invoices = useCol<Invoice>('invoices', byAcct, id);
   const payments = useCol<Payment>('payments', byAcct, id);
   const boardCredits = useCol<BoardCredit>('boardCredits', byAcct, id);
+  const access = useCol<{ horseId: string; role: string }>(can(me, 'horses') ? 'horseAccess' : null, [where('accountId', '==', id)], `acc-${id}`);
   const [sheet, setSheet] = useState<SheetKind>(null);
   useEffect(() => { const a = params.get('action'); if (a === 'package' || a === 'payment') setSheet(a); }, [params]);
 
@@ -47,7 +48,6 @@ export function ClientDetail() {
   const openCharges = charges.data.filter((c) => c.status === 'open').sort((x, y) => x.date.localeCompare(y.date));
   const openInvoices = invoices.data.filter((i) => i.status === 'finalized' && i.totalCents - i.paidCents - i.creditedCents > 0).sort((x, y) => x.dueDate.localeCompare(y.dueDate));
   const activeLots = lots.data.filter((l) => l.remainingUnits > 0).sort((x, y) => x.date.localeCompare(y.date));
-  const access = useCol<{ horseId: string; role: string }>(can(me, 'horses') ? 'horseAccess' : null, [where('accountId', '==', id)], `acc-${id}`);
   const ROLE: Record<string, string> = { owner: 'Owner', coowner: 'Co-owner', lessee: 'Leases', authorized: 'Authorized person', contact: 'Contact' };
   const linked = [...new Map([
     ...horses.sorted.filter((h) => h.ownerAccountId === id).map((h) => [h.id, { h, role: 'Billed for board and care' }] as const),
