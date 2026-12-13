@@ -1,0 +1,11 @@
+{
+  "name": "@sce/site-app",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node -e \"console.error('Refused: name the environment. Use build:website or build:emulator.');process.exit(1)\"",
+    "build:website": "vite build --mode website",
+    "build:emulator": "vite build --mode emulator"
+  }
+}

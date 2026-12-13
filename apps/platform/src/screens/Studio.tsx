@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getDoc, runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore';
 import {
-  barnToday, defaultSitePages, fillSections, newSectionId, type SiteAnnouncement, type SiteTestimonial, pageProblems, SECTION_LABELS, SECTION_TYPES, LIMITS,
+  barnToday, defaultSitePages, fillSections, project, newSectionId, type SiteAnnouncement, type SiteTestimonial, pageProblems, SECTION_LABELS, SECTION_TYPES, LIMITS,
   type SiteItem, type SitePage, type SiteSection, type SectionType, type Visibility,
 } from '@sce/site';
 import { SiteView } from '@sce/site/src/SiteView';
@@ -84,6 +84,7 @@ export function StudioHome() {
           </ul>
         </Card>
       )}
+      {pages.length > 0 && <PublishSummary pages={pages} />}
       <Card title="Announcements and testimonials">
         <ul className="list">
           <li><Link className="rowlink" to="/studio/announcements"><span className="grow"><strong>Announcements</strong><br /><span className="small muted">Openings, camps, shows, closures; optional start and end dates</span></span>›</Link></li>
@@ -99,6 +100,27 @@ export function StudioHome() {
         </ul>
       </Card>
     </Page>
+  );
+}
+
+/** What publishing would put on the public website today. Publishing itself stays switched off. */
+function PublishSummary({ pages }: { pages: Draft[] }) {
+  const ann = useCol<SiteAnnouncement>('siteAnnouncements');
+  const quotes = useCol<SiteTestimonial>('siteTestimonials');
+  const out = useMemo(() => project(pages, new Set(), { announcements: ann.data, testimonials: quotes.data, today: barnToday() }), [pages, ann.data, quotes.data]);
+  const live = Object.entries(out.pages);
+  const sectionCount = Object.keys(out.sections).length;
+  return (
+    <Card title="Ready for the website">
+      {live.length ? (
+        <>
+          <p className="small" style={{ marginTop: 0 }}>If the website were published today, visitors would see <strong>{live.length} page{live.length > 1 ? 's' : ''}</strong> with {sectionCount} section{sectionCount === 1 ? '' : 's'}:</p>
+          <ul className="small" style={{ marginTop: 0 }}>{live.map(([id, p]) => <li key={id}>{p.navLabel} ({Object.keys(p.sectionOrder).length} sections)</li>)}</ul>
+        </>
+      ) : <p className="small" style={{ marginTop: 0 }}>Nothing is set to appear on the website yet. Set a page and its sections to <strong>On my website</strong> to see them here.</p>}
+      <button className="btn btn-primary btn-block" disabled>Publish the website</button>
+      <p className="hint">{__SCE_ENV__ === 'business' ? 'Publishing is switched off until Esther approves the website. When it is switched on, publishing asks for confirmation, and "Take the website offline" removes it again at once.' : 'Demo websites are never published.'}</p>
+    </Card>
   );
 }
 

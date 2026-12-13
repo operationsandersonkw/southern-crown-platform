@@ -11,3 +11,4 @@ ui-debug.log*
 service-account*.json
 .DS_Store
 apps/platform/e2e/shots/
+apps/site/shot-*.png

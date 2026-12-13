@@ -152,3 +152,29 @@ describe('announcements and testimonials', async () => {
       .toEqual(['A quote can only be approved once the person has given permission.']);
   });
 });
+
+describe('public site reads published documents back', async () => {
+  const { fromPublic, pageForPath, slotValues } = await import('../src/index');
+  it('restores pages, section order, items and media from fixed slots', () => {
+    const page: SitePage = {
+      id: 'home', title: 'Home', navLabel: 'Home', slug: 'home', order: 0, showInNav: true, state: 'public',
+      sections: [
+        { id: 'a', type: 'hero', state: 'public', heading: 'Hello', media: ['m1'] },
+        { id: 'b', type: 'cards', state: 'public', heading: 'Cards', items: Array.from({ length: 8 }, (_, i) => ({ title: `Item ${i}` })) },
+      ],
+    };
+    const riding: SitePage = { ...page, id: 'riding', slug: 'riding', order: 1, sections: [{ id: 'c', type: 'text', state: 'public', heading: 'Riding' }] };
+    const out = project([riding, page], new Set(['m1']));
+    const back = fromPublic(out.pages, out.sections);
+    expect(back.map((p) => p.id)).toEqual(['home', 'riding']);
+    expect(back[0]!.sections.map((s) => s.heading)).toEqual(['Hello', 'Cards']);
+    expect(back[0]!.sections[1]!.items!.map((i) => i.title)).toEqual(Array.from({ length: 8 }, (_, i) => `Item ${i}`));
+    expect(back[0]!.sections[0]!.media).toEqual(['m1']);
+    expect(pageForPath(back, '/riding')!.id).toBe('riding');
+    expect(pageForPath(back, '/')!.id).toBe('home');
+    expect(pageForPath(back, '/no-such-page')!.id).toBe('home');
+  });
+  it('orders slots numerically (s10 after s9)', () => {
+    expect(slotValues({ s10: 'k', s2: 'c', s0: 'a', x: 'no' }, 's')).toEqual(['a', 'c', 'k']);
+  });
+});
