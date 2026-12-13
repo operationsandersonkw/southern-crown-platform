@@ -118,7 +118,7 @@ export async function loadSampleData(progress: (msg: string) => void): Promise<v
   });
   const admiral = await horse('Admiral', ['private'], hayes.id, false, {
     pic: { coat: 'black', scene: 3 }, breed: 'Warmblood', coat: 'black', color: 'Black', sex: 'gelding', birthYear: Number(T.slice(0, 4)) - 9, heightHands: 16, heightInches: 3, markings: 'Small star',
-    stall: '6', turnout: 'Individual turnout, afternoons', turnoutNotes: 'Turn out alone; kicks at new horses.',
+    stall: '6', turnout: 'Individual turnout, afternoons', turnoutNotes: 'Turn out alone; kicks at new horses.', allergies: 'Sensitive to permethrin fly spray. Use the citronella spray in the tack room.', restrictions: 'No jumping until the vet rechecks his left front.',
     feeding: { am: '2 qt low-starch feed', pm: '2 qt low-starch feed', hay: '3 flakes timothy', supplements: 'Magnesium' },
     vet: { name: 'Sample Equine Vet', phone: '(555) 010-2000' }, farrier: { name: 'Sample Farrier Co.', phone: '(555) 010-3000' },
     documents: [{ name: 'Pre-purchase exam', kind: 'Vet report', date: addDays(T, -400), sample: true }],

@@ -1,3 +1,4 @@
+import { businessHeaderLines } from '../lib/business';
 import { useState } from 'react';
 import { where } from 'firebase/firestore';
 import { accountStatement, formatCents, todayInBusinessTz, type Charge, type CreditMemo, type Invoice, type Payment } from '@sce/domain';
@@ -29,7 +30,7 @@ export function StatementSheet({ accountId, account, summary, charges, payments,
       const credits = summary.lessonCredits ?? 0;
       const doc: PdfDoc = {
         kind: 'Statement', title: 'Statement',
-        business: { name: String(b.displayName ?? 'Southern Crown Equestrian'), lines: [String(b.city ?? ''), String(b.phone ?? ''), String(b.email ?? '')] },
+        business: { name: String(b.displayName ?? 'Southern Crown Equestrian'), lines: businessHeaderLines(b) },
         billTo: [account.billingContact?.name || account.name],
         meta: [['From', pdfDate(st.from)], ['To', pdfDate(st.to)], ['Prepared', pdfDate(today)]],
         rows: [{ description: 'Opening balance', amountCents: st.openingCents, bold: true }, ...st.entries.map((e) => ({ date: e.date, description: e.description, amountCents: e.amountCents, note: `Balance ${formatCents(e.balanceCents)}` }))],

@@ -296,3 +296,6 @@ table.feed tr:first-child th, table.feed tr:first-child td { border-top: 0; }
 .steps li.now { color: var(--sce-primary); font-weight: 700; }
 .steps li.now span { border-color: var(--sce-primary); background: var(--sce-primary); color: var(--sce-on-primary); }
 .steps li.done span { border-color: var(--sce-success); background: var(--sce-success); color: #fff; }
+
+/* Allergies & restrictions: a calm but visible warning. */
+.card-alert { border-left: 4px solid #b4572e; background: #fdf6f2; }

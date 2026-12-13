@@ -7,6 +7,7 @@ import {
 } from '@sce/domain';
 import { useCol, useDocData } from '../lib/data';
 import { download, pdfDate, renderPdf, shareOrDownload, type PdfDoc } from '../lib/pdf';
+import { businessHeaderLines } from '../lib/business';
 import { useCommand } from '../lib/commands';
 import { useAccounts } from '../lib/lookups';
 import { Badge, Card, Empty, Field, Money as M, Page, prettyDate, Segmented, Select, TextArea } from '../ui/kit';
@@ -111,7 +112,7 @@ export function InvoiceView() {
   const finalize = () => run('Finalize invoice', finalizeInvoice, {
     invoiceId: id,
     snapshot: {
-      businessName: business.data?.displayName ?? 'Southern Crown Equestrian', city: business.data?.city ?? '', phone: business.data?.phone ?? '', email: business.data?.email ?? '',
+      businessName: business.data?.displayName ?? 'Southern Crown Equestrian', city: business.data?.city ?? '', phone: business.data?.phone ?? '', email: business.data?.email ?? '', headerLines: businessHeaderLines(business.data ?? {}),
       paymentInstructions: invoicing.data?.paymentInstructions ?? '', acceptedMethods: (invoicing.data?.paymentMethods ?? []).filter((m) => m.enabled).map((m) => m.name), footer: invoicing.data?.footer ?? '',
       billTo: accounts.byId[i.accountId]?.billingContact?.name ?? accounts.byId[i.accountId]?.name ?? '',
     },
@@ -125,7 +126,7 @@ export function InvoiceView() {
       const acct = accounts.byId[i.accountId];
       const doc: PdfDoc = {
         kind: 'Invoice', title: i.number ? `Invoice ${i.number}` : 'Draft invoice', watermark: i.status === 'draft' ? 'DRAFT' : undefined,
-        business: { name: String(snap.businessName ?? live.displayName ?? 'Southern Crown Equestrian'), lines: [str('city'), str('phone'), str('email')] },
+        business: { name: String(snap.businessName ?? live.displayName ?? 'Southern Crown Equestrian'), lines: Array.isArray(snap.headerLines) ? (snap.headerLines as string[]) : i.status === 'finalized' ? [str('city'), str('phone'), str('email')] : businessHeaderLines(live) },
         billTo: [String(snap.billTo ?? acct?.billingContact?.name ?? acct?.name ?? '')],
         meta: [['Issued', pdfDate(i.issueDate)], ['Due', pdfDate(i.dueDate)], ...(i.servicePeriod ? [['Service', `${pdfDate(i.servicePeriod.from)} – ${pdfDate(i.servicePeriod.to)}`] as [string, string]] : [])],
         rows: lines.map((l) => ({ date: l.date, description: l.description, amountCents: l.amountCents })),

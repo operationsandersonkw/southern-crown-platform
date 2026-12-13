@@ -57,3 +57,13 @@ describe('formatting', () => {
     expect(formatPeriod('2026-12-15', '2027-01-14')).toBe('Dec 15, 2026 – Jan 14, 2027');
   });
 });
+
+import { methodName as mn } from '../src/format';
+describe('payment method names', () => {
+  it('shows names, never raw ids', () => {
+    expect(mn('venmo')).toBe('Venmo');
+    expect(mn('bank')).toBe('Bank transfer');
+    expect(mn('applepay')).toBe('Applepay');
+    expect(mn(undefined)).toBe('');
+  });
+});

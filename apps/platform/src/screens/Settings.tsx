@@ -33,15 +33,19 @@ const DUE_DAYS: Opt[] = [{ value: 'last', label: 'Last day of the month' }, ...A
 
 const SECTIONS: Section[] = [
   {
-    id: 'barn', title: 'My barn', summary: 'Barn name, contact details and hours', docs: ['businessProfile'],
+    id: 'barn', title: 'My barn', summary: 'Barn name, address, contact details and hours', docs: ['businessProfile'],
     groups: [{ fields: [
       { doc: 'businessProfile', key: 'displayName', type: 'text', label: 'Barn name', hint: 'Shown in the app, on invoices and on the website.' },
       { doc: 'businessProfile', key: 'legalName', type: 'text', label: 'Legal business name', hint: 'Private. Printed on invoices once you fill it in.' },
       { doc: 'businessProfile', key: 'phone', type: 'text', label: 'Phone' },
       { doc: 'businessProfile', key: 'email', type: 'text', label: 'Email' },
       { doc: 'businessProfile', key: 'hours', type: 'text', label: 'Hours', placeholder: 'By appointment' },
-      { doc: 'businessProfile', key: 'city', type: 'text', label: 'Town shown to the public', placeholder: 'Senoia, GA' },
-      { doc: 'businessProfile', key: 'showStreetAddress', type: 'toggle', label: 'Show the street address publicly', hint: 'Off keeps the address private; only the town is shown.' },
+    ] }, { title: 'Address', intro: 'Your street address stays private unless you choose to show it.', fields: [
+      { doc: 'businessProfile', key: 'street', type: 'text', label: 'Street address', placeholder: '123 Barn Road' },
+      { doc: 'businessProfile', key: 'mailingCity', type: 'text', label: 'Town, state and ZIP', placeholder: 'Senoia, GA 30276' },
+      { doc: 'businessProfile', key: 'city', type: 'text', label: 'Town shown to the public', placeholder: 'Senoia, GA', hint: 'Used on the website and, unless you print the full address, on invoices.' },
+      { doc: 'businessProfile', key: 'printAddressOnInvoices', type: 'toggle', label: 'Print the full address on invoices and statements' },
+      { doc: 'businessProfile', key: 'showStreetAddress', type: 'toggle', label: 'Show the street address on the website', hint: 'Off shows only the town.' },
     ] }],
   },
   {

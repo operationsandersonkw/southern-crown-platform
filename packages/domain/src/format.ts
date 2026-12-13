@@ -50,3 +50,10 @@ export function formatPeriod(from: string, to: string): string {
   if (from.slice(0, 4) === to.slice(0, 4)) return `${formatDay(from, 'short')} – ${formatDay(to)}`;
   return `${formatDay(from)} – ${formatDay(to)}`;
 }
+
+const METHOD_NAMES: Record<string, string> = { cash: 'Cash', check: 'Check', venmo: 'Venmo', bank: 'Bank transfer', zelle: 'Zelle', card: 'Card', other: 'Other' };
+/** 'venmo' → 'Venmo'. Unknown ids are capitalized rather than shown raw. */
+export function methodName(id: string | null | undefined): string {
+  if (!id) return '';
+  return METHOD_NAMES[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
+}

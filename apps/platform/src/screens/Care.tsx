@@ -4,6 +4,7 @@ import { orderBy, where } from 'firebase/firestore';
 import {
   billCareVisit, careReconciliation, formatCents, parseDollars, payCareProvider, recordCareActuals, reconcileCareVisit, saveCareVisit,
   todayInBusinessTz, type CareLine, type CareVisit, type Charge,
+  methodName,
 } from '@sce/domain';
 import { useCommand } from '../lib/commands';
 import { useCol, useDocData, newId } from '../lib/data';
@@ -189,7 +190,7 @@ export function CareDetail() {
         {invoiceIds.length > 0 && <p className="small">Care invoices: {invoiceIds.map((i, n) => <span key={i}>{n > 0 && ', '}<Link to={`/money/invoice/${i}`}>view</Link></span>)}</p>}
         <p className="hint">Money from owners is tracked on their care invoices. Paying the provider is recorded as an expense only when you actually pay.</p>
       </Card>
-      {expenses.data.length > 0 && <Card title="Provider payments"><ul className="list">{expenses.data.map((e) => <li key={e.id}><span className="grow">{prettyDate(e.datePaid)} · {e.method}{e.reversalOf ? ' (reversal)' : ''}</span><Money c={e.amountCents} /></li>)}</ul></Card>}
+      {expenses.data.length > 0 && <Card title="Provider payments"><ul className="list">{expenses.data.map((e) => <li key={e.id}><span className="grow">{prettyDate(e.datePaid)} · {methodName(e.method)}{e.reversalOf ? ' (reversal)' : ''}</span><Money c={e.amountCents} /></li>)}</ul></Card>}
 
       {sheet === 'actuals' && (
         <FormSheet title="Actual amounts" onClose={() => setSheet(null)} onSubmit={submitActuals}>

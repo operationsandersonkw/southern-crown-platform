@@ -135,12 +135,12 @@ function Overview({ id, h, editable, boarding }: { id: string; h: Row<Horse>; ed
   const access = useCol<Access>('horseAccess', [where('horseId', '==', id)], id);
   const board = useCol<BoardAssignment>(boarding ? 'boardAssignments' : null, [where('horseId', '==', id)], id);
   const types = useCatalog('boardType');
-  const [edit, setEdit] = useState<null | 'care' | 'feed' | 'meds' | 'team' | 'access'>(null);
+  const [edit, setEdit] = useState<null | 'care' | 'feed' | 'meds' | 'team' | 'access' | 'alerts'>(null);
   const today = todayInBusinessTz();
   const currentBoard = board.data.find((a) => a.start <= today && (!a.end || a.end >= today));
   const meds = h.medications ?? [];
   const f = h.feeding ?? {};
-  const NAMES: Record<string, string> = { care: 'stall and turnout', feed: 'feeding', meds: 'medications', team: 'care team', access: 'owner or contact' };
+  const NAMES: Record<string, string> = { care: 'stall and turnout', feed: 'feeding', meds: 'medications', team: 'care team', access: 'owner or contact', alerts: 'allergies and restrictions' };
   const edBtn = (k: typeof edit, label = 'Edit') => (editable ? <button className="btn btn-quiet btn-sm" aria-label={`${label === 'Edit' ? 'Edit' : 'Add'} ${NAMES[k!]}`} onClick={() => setEdit(k)}>{label}</button> : undefined);
   return (
     <div className="two-col">
@@ -176,6 +176,12 @@ function Overview({ id, h, editable, boarding }: { id: string; h: Row<Horse>; ed
         </Card>
       </div>
       <div>
+        <Card title="Allergies & restrictions" action={edBtn('alerts')} className={h.allergies || h.restrictions ? 'card-alert' : undefined}>
+          {!h.allergies && !h.restrictions ? <Empty>None recorded.</Empty> : <div className="info-grid">
+            {h.allergies && <Info label="Allergies">{h.allergies}</Info>}
+            {h.restrictions && <Info label="Restrictions & injuries">{h.restrictions}</Info>}
+          </div>}
+        </Card>
         <Card title="Medications" action={edBtn('meds')}>
           {meds.length === 0 ? <Empty>No current medications.</Empty> : <ul className="list">{meds.map((m, i) => (
             <li key={i}><div className="grow"><div className="title">{m.name}{m.dose ? ` · ${m.dose}` : ''}</div><div className="sub">{[m.when, m.until ? `until ${formatDay(m.until)}` : ''].filter(Boolean).join(' · ')}</div>{m.notes && <div className="sub">{m.notes}</div>}</div>
@@ -208,6 +214,10 @@ function Overview({ id, h, editable, boarding }: { id: string; h: Row<Horse>; ed
         <div className="row2"><Field label="Farrier" value={v.farrierName} onChange={(e) => set('farrierName', e.target.value)} maxLength={80} /><Field label="Farrier phone" type="tel" value={v.farrierPhone} onChange={(e) => set('farrierPhone', e.target.value)} maxLength={40} /></div>
         <TextArea label="In an emergency" value={v.emergencyNotes} onChange={(e) => set('emergencyNotes', e.target.value)} maxLength={500} placeholder="Owner approves treatment up to $1,000. Insured with …" />
       </>} toPatch={(v) => ({ vet: { name: v.vetName.trim(), phone: v.vetPhone.trim() }, farrier: { name: v.farrierName.trim(), phone: v.farrierPhone.trim() }, emergencyNotes: v.emergencyNotes.trim() })} />}
+      {edit === 'alerts' && <PatchSheet title="Allergies & restrictions" id={id} onClose={() => setEdit(null)} initial={{ allergies: h.allergies ?? '', restrictions: h.restrictions ?? '' }} render={(v, set) => <>
+        <TextArea label="Allergies" value={v.allergies} onChange={(e) => set('allergies', e.target.value)} maxLength={300} placeholder="Penicillin. Sensitive to fly spray with permethrin." />
+        <TextArea label="Restrictions & injuries" value={v.restrictions} onChange={(e) => set('restrictions', e.target.value)} maxLength={300} placeholder="Walk only until cleared by the vet. No jumping." />
+      </>} toPatch={(v) => ({ allergies: v.allergies.trim(), restrictions: v.restrictions.trim() })} />}
       {edit === 'meds' && <MedsSheet id={id} meds={meds} onClose={() => setEdit(null)} />}
       {edit === 'access' && <AccessSheet horseId={id} onClose={() => setEdit(null)} />}
     </div>

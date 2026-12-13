@@ -12,7 +12,7 @@ export interface Horse {
   stall?: string; turnout?: string; turnoutNotes?: string;
   feeding?: { am?: string; midday?: string; pm?: string; hay?: string; supplements?: string; notes?: string };
   medications?: { name: string; dose?: string; when?: string; until?: string; notes?: string }[];
-  vet?: { name?: string; phone?: string }; farrier?: { name?: string; phone?: string }; emergencyNotes?: string;
+  vet?: { name?: string; phone?: string }; farrier?: { name?: string; phone?: string }; emergencyNotes?: string; allergies?: string; restrictions?: string;
   sharing?: 'barn' | 'owner'; photo?: { sample?: { coat: string; scene: number; blaze?: boolean } } | null;
   gallery?: { sample?: { coat: string; scene: number; blaze?: boolean }; caption?: string }[];
   documents?: { name: string; kind: string; date?: string; sample?: boolean }[];

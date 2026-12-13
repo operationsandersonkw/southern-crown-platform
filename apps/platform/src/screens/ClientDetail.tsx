@@ -4,6 +4,7 @@ import { addDoc, collection, doc, serverTimestamp, updateDoc, where } from 'fire
 import {
   addTradeCredit, correctBoardCharge, formatCents, invoiceStatus, parseDollars, recordOpeningBalance, recordPackagePurchase, recordPayment,
   suggestAllocation, todayInBusinessTz, type BoardCredit, type Charge, type CoverMode, type CreditLot, type Invoice, type Payment,
+  methodName,
 } from '@sce/domain';
 import { db } from '../lib/firebase';
 import { useProfile } from '../lib/auth';
@@ -101,7 +102,7 @@ export function ClientDetail() {
       {boardCharges.length > 0 && <BoardChargesCard charges={boardCharges} />}
 
       <Card title="Payments">
-        {payments.data.length === 0 ? <Empty>No payments recorded.</Empty> : <ul className="list">{[...payments.data].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 10).map((p) => <li key={p.id}><div className="grow"><div className="title">{p.type === 'refund' ? 'Refund' : 'Payment'} · {p.method}</div><div className="sub">{prettyDate(p.date)}{p.unallocatedCents > 0 ? ` · ${formatCents(p.unallocatedCents)} not yet applied` : ''}</div></div><Money c={p.type === 'refund' ? -p.amountCents : p.amountCents} /></li>)}</ul>}
+        {payments.data.length === 0 ? <Empty>No payments recorded.</Empty> : <ul className="list">{[...payments.data].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 10).map((p) => <li key={p.id}><div className="grow"><div className="title">{p.type === 'refund' ? 'Refund' : 'Payment'} · {methodName(p.method)}</div><div className="sub">{prettyDate(p.date)}{p.unallocatedCents > 0 ? ` · ${formatCents(p.unallocatedCents)} not yet applied` : ''}</div></div><Money c={p.type === 'refund' ? -p.amountCents : p.amountCents} /></li>)}</ul>}
       </Card>
 
       {sheet === 'package' && <PackageSheet accountId={id} riders={riders.data} onClose={() => setSheet(null)} />}

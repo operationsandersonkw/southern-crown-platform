@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { EngineError, formatCents, lastDayOfMonth, parseDollars, runBoardForAccount, setBoardRunStatus, todayInBusinessTz, type BoardAssignment } from '@sce/domain';
+import { boardDueDate, describeBoardingPolicy, EngineError, formatCents, formatDay, formatMonth, normalizeBoarding, lastDayOfMonth, parseDollars, runBoardForAccount, setBoardRunStatus, todayInBusinessTz, type BoardAssignment } from '@sce/domain';
 import { commitPlan, FirestoreReader } from '@sce/data';
 import { auth, db } from '../lib/firebase';
 import { useProfile } from '../lib/auth';
@@ -92,7 +92,10 @@ export function BoardBatch() {
   const [month, setMonth] = useState(today.slice(0, 7));
   const asg = useCol<BoardAssignment>('boardAssignments');
   const accounts = useAccounts();
-  const run = useDocData<{ status: string }>(`boardRuns/${month}`);
+  const run = useDocData<{ status: string; convention?: { timing?: string; dueDay?: number | 'last'; dueRule?: string; prorationEnabled?: boolean } }>(`boardRuns/${month}`);
+  const settingsPolicy = normalizeBoarding(useDocData<Record<string, unknown>>('settings/boarding').data);
+  const rc = run.data?.convention;
+  const policy = rc?.timing || rc?.dueRule ? normalizeBoarding({ ...settingsPolicy, timing: rc.timing ?? 'during', dueDay: rc.dueDay ?? 'last', prorationEnabled: rc.prorationEnabled ?? settingsPolicy.prorationEnabled }) : settingsPolicy;
   const progress = useCol<{ status: string; invoiceIds: string[]; supplemental?: boolean }>(`boardRuns/${month}/accounts`, [], month);
   const { run: runCmd } = useCommand();
   const [batch, setBatch] = useState<{ done: number; total: number; log: string[] } | null>(null);
@@ -121,7 +124,7 @@ export function BoardBatch() {
     <Page title="Monthly board" back="/boarding">
       <Card>
         <Field label="Billing month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
-        <p className="hint">Board for the current month, due {prettyDate(last, { month: 'long', day: 'numeric' })}. Running again never duplicates charges. Horse-use credits are applied automatically, never below $0.</p>
+        <p className="hint">Board for {formatMonth(month)} is due {formatDay(boardDueDate(month, policy), 'long')} ({describeBoardingPolicy(policy).replace(/^Due /, '').toLowerCase()}{rc ? ', as set when this month was first run' : ''}). Running again never adds the same charge twice. Horse-use credits are applied automatically and never take a bill below $0.</p>
         {run.data?.status === 'finalized' && <p className="notice">This month is finalized. Running it again only bills new or changed boarders (supplemental).</p>}
       </Card>
       <Card title={`Accounts (${accountIds.length})`} action={accountIds.some((a) => !done.has(a)) && <button className="btn btn-primary btn-sm" onClick={runAll} disabled={!!batch && batch.done < batch.total}>Draft all remaining</button>}>

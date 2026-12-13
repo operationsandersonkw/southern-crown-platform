@@ -14,7 +14,7 @@ export function Page({ title, back, action, children }: { title: string; back?: 
     </main>
   );
 }
-export const Card = ({ title, children, action, className = '' }: { title?: string; children: ReactNode; action?: ReactNode; className?: string }) => (
+export const Card = ({ title, children, action, className = '' }: { title?: string; children: ReactNode; action?: ReactNode; className?: string | undefined }) => (
   <section className={`card ${className}`}>
     {(title || action) && <div className="card-head">{title && <h2>{title}</h2>}{action}</div>}
     {children}
