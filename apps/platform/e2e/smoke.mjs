@@ -223,15 +223,33 @@ try {
   await page.getByRole('link', { name: /The Parker Family/ }).click();
   await page.locator('.stat').getByText('$140.00').waitFor();             // balances intact
   await page.goto('http://127.0.0.1:5173/settings/services');
-  await page.locator('li', { has: page.getByText('Lessons', { exact: true }) }).first().getByRole('radio', { name: 'Internal' }).click();
+  await page.locator('li', { has: page.getByText('Lessons', { exact: true }) }).first().getByRole('radio', { name: 'On', exact: true }).click();
+  await page.getByText('Lessons turned on').waitFor();                    // save confirmation
   await page.locator('nav.tabbar').getByRole('link', { name: 'Lessons' }).waitFor();
   await shot('09-services');
 
-  S('settings change recorded with history');
-  await page.goto('http://127.0.0.1:5173/settings/invoicing');
-  await page.getByLabel('Invoice due after (days)', { exact: true }).fill('20');
-  await page.getByRole('button', { name: /Save 1 change/ }).click();
-  await page.getByText('Saved.').waitFor();
+  S('settings: billing saved with confirmation; boarding due date configurable with live examples');
+  await page.goto('http://127.0.0.1:5173/settings');
+  await page.getByRole('link', { name: /Billing & payments/ }).click();
+  await page.getByLabel('Invoices are due', { exact: true }).fill('20');
+  await page.getByRole('button', { name: 'Save change' }).click();
+  await page.getByText('Billing & payments saved').waitFor();
+  await page.getByRole('button', { name: 'All changes saved' }).waitFor();
+  await page.goto('http://127.0.0.1:5173/settings/boarding');
+  await page.getByText('Due on the last day of the month of service.').waitFor();
+  await page.getByText(/In advance/).click();
+  await page.getByLabel(/^Due on/).selectOption('1');
+  await page.getByText('Due on the 1st of the month before service.').waitFor();
+  await page.getByLabel(/Suggest a late fee/).check();
+  await page.getByLabel('Late fee', { exact: true }).fill('25');
+  await shot('09b-settings-boarding');
+  await page.getByRole('button', { name: 'Save 4 changes' }).click();
+  await page.getByText('Boarding saved').waitFor();
+  await page.reload();
+  await page.getByText('Due on the 1st of the month before service.').waitFor();
+  await page.goto('http://127.0.0.1:5173/settings');
+  await page.getByRole('link', { name: /Services I offer/ }).waitFor();
+  await shot('09c-settings-home');
 
   S('Today with attention items');
   await nav('Today');
@@ -269,7 +287,7 @@ try {
 
   S('Website Studio: suggested pages, edit, save, preview (nothing published)');
   await page.goto('http://127.0.0.1:5173/more');
-  await page.getByRole('link', { name: 'Website Studio' }).click();
+  await page.getByRole('link', { name: /^Website/ }).first().click();
   await page.getByText('not published', { exact: false }).first().waitFor();
   await page.getByRole('button', { name: 'Create suggested pages' }).click();
   for (const p of ['Home', 'About', 'Riding Program', 'Boarding', 'Experiences', 'Contact']) await page.getByRole('link', { name: new RegExp(`^${p}`) }).waitFor();
@@ -415,7 +433,7 @@ try {
   {
     const vp = v2.vp;
     await vp.goto('http://127.0.0.1:5173/more');
-    await vp.getByRole('link', { name: 'Storage test (demo only)' }).click();
+    await vp.getByRole('link', { name: /Photo storage test/ }).click();
     await vp.getByRole('button', { name: 'Try the screens without Google' }).click();
     const sample = readFileSync(new URL('../lab-assets/website-sample.jpg', import.meta.url));
     await vp.locator('input[type=file][multiple]').setInputFiles({ name: 'pony.jpg', mimeType: 'image/jpeg', buffer: sample });

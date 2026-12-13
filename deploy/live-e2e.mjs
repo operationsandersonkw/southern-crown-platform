@@ -56,7 +56,7 @@ for (const [name, engine, device] of runs) {
       await lab.close();
     }
     // Clean up: Start over deletes this visitor's sign-in and opens a fresh demo.
-    await page.locator('nav.tabbar').getByRole('link', { name: 'More' }).click();
+    await page.locator('header.topbar').getByRole('link', { name: 'More' }).click();
     page.once('dialog', (d) => d.accept());   // it asks first (UR-4.4)
     await page.getByRole('button', { name: 'Start over with fresh sample data' }).click();
     await page.getByText('Lily Whitfield on Pepper').waitFor({ timeout: 90000 });

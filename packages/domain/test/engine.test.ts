@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  MemoryStore, PostingPlan, Ctx, StalePreviewError, EngineError,
+  MemoryStore, PostingPlan, PlanBuilder, financeSettings, Ctx, StalePreviewError, EngineError,
   completeLesson, reverseLessonSettlement, recordPackagePurchase, addTradeCredit,
   createDraftInvoice, finalizeInvoice, voidInvoice, discardDraftInvoice, invoiceStatus,
   recordPayment, applyAccountCredit, reverseAllocation, refundPayment, suggestAllocation,
@@ -625,5 +625,47 @@ describe('integrity safeguards (D31–D33)', () => {
     await expect(recordPayment(ctx(), { accountId: 'acc1', day: TODAY, amountCents: 10.5, method: 'cash', allocations: [] })).rejects.toBeInstanceOf(EngineError);
     await expect(recordPayment(ctx(), { accountId: 'acc1', day: TODAY, amountCents: -100, method: 'cash', allocations: [] })).rejects.toBeInstanceOf(EngineError);
     await expect(recordPayment(ctx(), { accountId: 'nope', day: TODAY, amountCents: 100, method: 'cash', allocations: [] })).rejects.toThrow(/not found/);
+  });
+});
+
+describe('board billing policy (settings/boarding)', () => {
+  beforeEach(() => store.seed('boardAssignments/a1', { horseId: 'h1', accountId: 'acc2', boardTypeId: 'board_full', start: '2026-06-01' }));
+
+  it('due date follows the configured policy: in advance on the 1st', async () => {
+    store.seed('settings/boarding', { timing: 'advance', dueDay: 1, prorationEnabled: true });
+    const plan = await run(runBoardForAccount, { month: '2027-02', accountId: 'acc2' }, '2027-01-20');
+    const inv = plan.writes.find((w) => w.path.startsWith('invoices/'))!.path.split('/')[1]!;
+    expect((await doc<Invoice>(`invoices/${inv}`)).dueDate).toBe('2027-01-01');
+    expect((await doc<{ convention: Record<string, unknown> }>('boardRuns/2027-02')).convention).toEqual({ timing: 'advance', dueDay: 1, prorationEnabled: true });
+  });
+
+  it('a month already started keeps its policy for every account, even after the setting changes', async () => {
+    store.seed('boardAssignments/a2', { horseId: 'h2', accountId: 'acc1', boardTypeId: 'board_full', start: '2026-06-01' });
+    store.seed('settings/boarding', { timing: 'during', dueDay: 15, prorationEnabled: true });
+    await run(runBoardForAccount, { month: '2027-04', accountId: 'acc2' }, '2027-04-01');
+    store.seed('settings/boarding', { timing: 'during', dueDay: 'last', prorationEnabled: true });
+    const plan = await run(runBoardForAccount, { month: '2027-04', accountId: 'acc1' }, '2027-04-02');
+    const inv = plan.writes.find((w) => w.path.startsWith('invoices/'))!.path.split('/')[1]!;
+    expect((await doc<Invoice>(`invoices/${inv}`)).dueDate).toBe('2027-04-15');
+  });
+
+  it('proration off: a mid-month start is billed the full monthly rate', async () => {
+    store.seed('settings/boarding', { timing: 'during', dueDay: 'last', prorationEnabled: false });
+    store.seed('boardAssignments/a2', { horseId: 'h2', accountId: 'acc1', boardTypeId: 'board_full', start: '2027-02-15' });
+    await run(runBoardForAccount, { month: '2027-02', accountId: 'acc1' }, '2027-02-15');
+    expect((await doc<Charge>('charges/board_a2_2027-02_r0')).amountCents).toBe(75000);
+  });
+
+  it('invoice prefix and due days come from Invoices & payments, not a second copy', async () => {
+    store.seed('settings/finance', { invoicePrefix: 'OLD', invoiceDueDays: 99 });
+    store.seed('settings/invoicing', { prefix: 'SCE', dueDays: 10 });
+    const s = await financeSettings(new PlanBuilder(store, 'cmdsettings1', 't', 'u', TODAY));
+    expect(s.invoicePrefix).toBe('SCE');
+    expect(s.invoiceDueDays).toBe(10);
+  });
+
+  it('board line names the month in words', async () => {
+    await run(runBoardForAccount, { month: '2027-01', accountId: 'acc2' });
+    expect((await doc<Charge>('charges/board_a1_2027-01_r0')).description).toBe('Full board: Biscuit, January 2027');
   });
 });

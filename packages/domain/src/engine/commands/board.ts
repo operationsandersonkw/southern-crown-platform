@@ -5,6 +5,8 @@
  * supplemental charges; corrections never edit a finalized invoice.
  */
 import { lastDayOfMonth, parseMonth } from '../../dates';
+import { boardDueDate, type BoardingPolicy } from '../../boardingPolicy';
+import { formatDay, formatMonth } from '../../format';
 import { prorateMonthly } from '../../proration';
 import { cents } from '../../money';
 import { EngineError, PlanBuilder, PostingPlan } from '../plan';
@@ -14,6 +16,8 @@ import { builder, bumpAccount, Ctx, financeSettings, mustAccount, nextRevisionId
 import { correctChargeAmount } from './corrections';
 import { attachCharges } from './invoices';
 
+const conventionOf = (p: BoardingPolicy) => ({ timing: p.timing, dueDay: p.dueDay, prorationEnabled: p.prorationEnabled });
+
 export interface BoardRunInput { month: string; accountId: string }
 
 export async function runBoardForAccount(ctx: Ctx, input: BoardRunInput): Promise<PostingPlan> {
@@ -21,9 +25,17 @@ export async function runBoardForAccount(ctx: Ctx, input: BoardRunInput): Promis
   const b = builder(ctx, 'runBoardForAccount');
   await mustAccount(b, input.accountId);
   const s = await financeSettings(b);
-  const run = await b.get<{ status: string }>(`boardRuns/${input.month}`);
+  const run = await b.get<{ status: string; convention?: Record<string, unknown> }>(`boardRuns/${input.month}`);
   const first = `${input.month}-01`;
   const last = lastDayOfMonth(input.month);
+  // A month already started keeps the policy it began with (recorded on the run), so
+  // every account in one month gets the same due date and proration even if the setting changes.
+  // (Runs recorded before this setting existed used "last day of the service month".)
+  const rc = run?.data.convention as { timing?: BoardingPolicy['timing']; dueDay?: number | 'last'; dueRule?: string; prorationEnabled?: boolean } | undefined;
+  const policy = rc?.timing || rc?.dueRule
+    ? { timing: rc.timing ?? 'during', dueDay: rc.dueDay ?? 'last', prorationEnabled: rc.prorationEnabled ?? s.boarding.prorationEnabled }
+    : s.boarding;
+  const dueDate = boardDueDate(input.month, policy);
 
   const assignments = (await b.query<BoardAssignment>('boardAssignments', [['accountId', '==', input.accountId]]))
     .filter((a) => a.data.start <= last && (!a.data.end || a.data.end >= first));
@@ -37,14 +49,14 @@ export async function runBoardForAccount(ctx: Ctx, input: BoardRunInput): Promis
     const rate = a.data.rateCentsOverride != null ? null : await b.get<CatalogRate>(P.rate(a.data.boardTypeId));
     const v = a.data.rateCentsOverride != null ? { id: 'override', cents: a.data.rateCentsOverride } : rateAt(rate?.data, first);
     const monthly = Math.max(0, v.cents - (a.data.discountCents ?? 0));
-    const pr = s.prorationEnabled ? prorateMonthly(cents(monthly), input.month, a.data.start, a.data.end ?? null) : { days: 0, daysInMonth: 0, amount: monthly };
+    const pr = policy.prorationEnabled ? prorateMonthly(cents(monthly), input.month, a.data.start, a.data.end ?? null) : { days: 0, daysInMonth: 0, amount: monthly };
     const from = a.data.start > first ? a.data.start : first;
     const to = a.data.end && a.data.end < last ? a.data.end : last;
-    const partial = s.prorationEnabled && pr.days !== pr.daysInMonth;
+    const partial = policy.prorationEnabled && pr.days !== pr.daysInMonth;
     const horseName = (await b.get<{ name: string }>(P.horse(a.data.horseId)))?.data.name ?? 'Horse';
     postCharge(b, baseId, {
       accountId: input.accountId, horseId: a.data.horseId, date: first, servicePeriod: { from, to }, category: 'board',
-      description: `${rate?.data.label ?? 'Board'}: ${horseName}, ${input.month}${partial ? ` (${pr.days} of ${pr.daysInMonth} days)` : ''}${a.data.discountCents ? ' (discount applied)' : ''}`,
+      description: `${rate?.data.label ?? 'Board'}: ${horseName}, ${formatMonth(input.month)}${partial ? ` (${pr.days} of ${pr.daysInMonth} days)` : ''}${a.data.discountCents ? ' (discount applied)' : ''}`,
       qty: 1, unitCents: pr.amount, amountCents: pr.amount, sourceType: 'board', sourceId: a.id, priceVersionId: v.id,
     });
     newCharges.push(baseId);
@@ -52,7 +64,7 @@ export async function runBoardForAccount(ctx: Ctx, input: BoardRunInput): Promis
     (a.data.addOns ?? []).forEach((ad, i) => {
       requireCents(ad.rateCents, 'Add-on rate');
       const id = `board_${a.id}_${input.month}_addon${i}_r0`;
-      postCharge(b, id, { accountId: input.accountId, horseId: a.data.horseId, date: first, servicePeriod: { from, to }, category: 'boardAddOns', description: `${ad.label}: ${horseName}, ${input.month}`, qty: 1, unitCents: ad.rateCents, amountCents: ad.rateCents, sourceType: 'boardAddOn', sourceId: a.id });
+      postCharge(b, id, { accountId: input.accountId, horseId: a.data.horseId, date: first, servicePeriod: { from, to }, category: 'boardAddOns', description: `${ad.label}: ${horseName}, ${formatMonth(input.month)}`, qty: 1, unitCents: ad.rateCents, amountCents: ad.rateCents, sourceType: 'boardAddOn', sourceId: a.id });
       newCharges.push(id);
     });
   }
@@ -73,18 +85,18 @@ export async function runBoardForAccount(ctx: Ctx, input: BoardRunInput): Promis
   if (balance - apply !== 0) b.line({ label: `Horse-use credit carried forward: ${((balance - apply) / 100).toFixed(2)}`, kind: 'info' });
 
   const invId = `inv_${ctx.commandId}`;
-  b.create(P.invoice(invId), { accountId: input.accountId, status: 'draft', kind: 'board', chargeIds: newCharges, totalCents: 0, issueDate: ctx.today, dueDate: last, servicePeriod: { from: first, to: last }, paidCents: 0, creditedCents: 0 } satisfies Invoice);
+  b.create(P.invoice(invId), { accountId: input.accountId, status: 'draft', kind: 'board', chargeIds: newCharges, totalCents: 0, issueDate: ctx.today, dueDate, servicePeriod: { from: first, to: last }, paidCents: 0, creditedCents: 0 } satisfies Invoice);
   const invTotal = await attachCharges(b, input.accountId, newCharges, invId);
   b.update({ path: P.invoice(invId), id: invId, data: {}, rev: 0 }, { totalCents: invTotal });
 
   const supplemental = run?.data.status === 'finalized';
   // The month record shows the batch as in progress (Today, batch screen) from the first account on.
-  if (!run) b.create(`boardRuns/${input.month}`, { status: 'open', convention: { serviceMonth: 'current', prorationEnabled: s.prorationEnabled, dueRule: 'lastDayOfMonth' } });
+  if (!run) b.create(`boardRuns/${input.month}`, { status: 'open', convention: conventionOf(s.boarding) });
   const progressPath = `boardRuns/${input.month}/accounts/${input.accountId}`;
   const progress = await b.get<{ invoiceIds: string[]; chargeIds: string[] }>(progressPath);
   if (progress) b.update(progress, { invoiceIds: [...progress.data.invoiceIds, invId], chargeIds: [...progress.data.chargeIds, ...newCharges], supplemental: true });
   else b.create(progressPath, { status: 'drafted', invoiceIds: [invId], chargeIds: newCharges, supplemental });
-  b.line({ label: `Draft board invoice, due ${last}`, amountCents: invTotal, kind: 'info' });
+  b.line({ label: `Draft board invoice, due ${formatDay(dueDate, 'long')}`, amountCents: invTotal, kind: 'info' });
   return b.finish(`Board ${input.month}${supplemental || progress ? ' (supplemental)' : ''}: ${newCharges.length} line(s)`);
 }
 
@@ -113,7 +125,7 @@ export async function setBoardRunStatus(ctx: Ctx, input: { month: string; status
   const b = builder(ctx, 'setBoardRunStatus');
   const s = await financeSettings(b);
   const run = await b.get<{ status: string }>(`boardRuns/${input.month}`);
-  if (!run) b.create(`boardRuns/${input.month}`, { status: input.status, convention: { serviceMonth: 'current', prorationEnabled: s.prorationEnabled, dueRule: 'lastDayOfMonth' } });
+  if (!run) b.create(`boardRuns/${input.month}`, { status: input.status, convention: conventionOf(s.boarding) });
   else if (run.data.status === 'finalized') throw new EngineError('finalized', 'This month is already finalized');
   else b.update(run, { status: input.status });
   return b.finish(`Board ${input.month}: ${input.status}`);

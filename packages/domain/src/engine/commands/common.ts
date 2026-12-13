@@ -1,5 +1,6 @@
 import type { Day } from '../../dates';
 import { monthKey } from '../../dates';
+import { normalizeBoarding, type BoardingPolicy } from '../../boardingPolicy';
 import { Doc, EngineError, PlanBuilder, Reader } from '../plan';
 import { DEFAULT_FINANCE, type Charge, type CreditMemo, type FinanceSettings, type Invoice, type Payment } from '../types';
 
@@ -10,9 +11,27 @@ export function builder(ctx: Ctx, type: string): PlanBuilder {
   return new PlanBuilder(ctx.reader, ctx.commandId, type, ctx.actorUid, ctx.today);
 }
 
-export async function financeSettings(b: PlanBuilder): Promise<FinanceSettings> {
-  const d = await b.get<Partial<FinanceSettings>>('settings/finance');
-  return { ...DEFAULT_FINANCE, ...(d?.data ?? {}) };
+/**
+ * One place for each setting (Assignment B): invoice numbering and due days live in
+ * settings/invoicing, board billing policy and proration in settings/boarding, and
+ * horse-use credit in settings/finance. Older barns stored copies in settings/finance;
+ * those are read only when the new home has no value.
+ */
+export async function financeSettings(b: PlanBuilder): Promise<FinanceSettings & { boarding: BoardingPolicy }> {
+  const fin = (await b.get<Record<string, unknown>>('settings/finance'))?.data ?? {};
+  const inv = (await b.get<Record<string, unknown>>('settings/invoicing'))?.data ?? {};
+  const brd = (await b.get<Record<string, unknown>>('settings/boarding'))?.data;
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+  const int = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 365 ? v : undefined);
+  const boarding = normalizeBoarding(brd, typeof fin.prorationEnabled === 'boolean' ? fin.prorationEnabled : undefined);
+  return {
+    horseUseEnabled: typeof fin.horseUseEnabled === 'boolean' ? fin.horseUseEnabled : DEFAULT_FINANCE.horseUseEnabled,
+    horseUseCentsPerLesson: typeof fin.horseUseCentsPerLesson === 'number' ? fin.horseUseCentsPerLesson : DEFAULT_FINANCE.horseUseCentsPerLesson,
+    invoicePrefix: str(inv.prefix) ?? str(fin.invoicePrefix) ?? DEFAULT_FINANCE.invoicePrefix,
+    invoiceDueDays: int(inv.dueDays) ?? int(fin.invoiceDueDays) ?? DEFAULT_FINANCE.invoiceDueDays,
+    prorationEnabled: boarding.prorationEnabled,
+    boarding,
+  };
 }
 
 export const P = {

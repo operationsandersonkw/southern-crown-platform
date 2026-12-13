@@ -35,11 +35,11 @@ export const MODULES: { id: string; name: string; state: ItemState; note?: strin
   { id: 'reports', name: 'Reports and exports', state: 'internal' },
   { id: 'inquiries', name: 'Inquiries', state: 'internal' },
   { id: 'website', name: 'Website Studio', state: 'internal' },
-  { id: 'giftCertificates', name: 'Gift certificates', state: 'disabled', note: 'Christmas stretch goal' },
-  { id: 'parties', name: 'Birthday parties', state: 'disabled', note: 'Proposal for Esther to review' },
-  { id: 'photography', name: 'Photography rentals', state: 'disabled', note: 'Proposal for Esther to review' },
-  { id: 'shows', name: 'Horse shows', state: 'disabled', note: 'January' },
-  { id: 'events', name: 'Events', state: 'disabled', note: 'January' },
+  { id: 'giftCertificates', name: 'Gift certificates', state: 'disabled', note: 'Sell gift certificates for lessons and services' },
+  { id: 'parties', name: 'Birthday parties', state: 'disabled', note: 'Pony party packages, ready to switch on' },
+  { id: 'photography', name: 'Photography sessions', state: 'disabled', note: 'Photo sessions on the property, ready to switch on' },
+  { id: 'shows', name: 'Horse shows', state: 'disabled', note: 'Coming soon' },
+  { id: 'events', name: 'Events', state: 'disabled', note: 'Coming soon' },
 ];
 
 export const CATALOG: CatalogSeed[] = [
@@ -48,7 +48,7 @@ export const CATALOG: CatalogSeed[] = [
   { id: 'pkg4', kind: 'package', module: 'lessons', name: 'Four-lesson package', state: 'internal', cents: 24000, units: 4, incomeCategoryId: 'lessonPackages' },
   { id: 'pkg8', kind: 'package', module: 'lessons', name: 'Eight-lesson package', state: 'internal', cents: 44000, units: 8, incomeCategoryId: 'lessonPackages' },
   { id: 'board_full', kind: 'boardType', module: 'boarding', name: 'Full board', state: 'internal', cents: 75000, incomeCategoryId: 'board' },
-  { id: 'board_pasture', kind: 'boardType', module: 'boarding', name: 'Pasture board', description: 'Placeholder pending confirmation.', state: 'disabled', cents: 50000, incomeCategoryId: 'board', unconfirmed: true },
+  { id: 'board_pasture', kind: 'boardType', module: 'boarding', name: 'Pasture board', state: 'disabled', cents: 50000, incomeCategoryId: 'board', unconfirmed: true },
   { id: 'care_farrier', kind: 'careCategory', module: 'care', name: 'Farrier', state: 'internal', incomeCategoryId: 'careReimbursements' },
   { id: 'care_vet', kind: 'careCategory', module: 'care', name: 'Veterinary', state: 'internal', incomeCategoryId: 'careReimbursements' },
   { id: 'care_dental', kind: 'careCategory', module: 'care', name: 'Dental', state: 'internal', incomeCategoryId: 'careReimbursements' },
@@ -92,10 +92,10 @@ export const SETTINGS: Record<string, Record<string, unknown>> = {
   businessProfile: { displayName: 'Southern Crown Equestrian', legalName: '', city: 'Senoia, GA', showStreetAddress: false, phone: '', email: '', hours: '', unconfirmed: ['legalName'] },
   brand: { primary: '#191919', secondary: '#5E5243', accent: '#C9A463', background: '#F7F3EA', neutral: '#B8A892', wordmark: 'SOUTHERN CROWN', subtitle: 'EQUESTRIAN', unconfirmed: ['secondary'] },
   lessons: { defaultLessonTypeId: 'lesson_private', cancellationPolicy: 'none', retroDefault: 'retro', creditsAvailableWhen: 'recorded', unconfirmed: ['creditsAvailableWhen', 'retroDefault'] },
-  boarding: { serviceMonth: 'current', dueRule: 'lastDayOfMonth', lateFeeEnabled: false, lateFeeCents: 0, unconfirmed: ['serviceMonth'] },
+  boarding: { timing: 'during', dueDay: 'last', prorationEnabled: true, lateFeeEnabled: false, lateFeeCents: 0, lateFeeGraceDays: 5, unconfirmed: ['timing', 'dueDay'] },
   horseCare: { holdingFeeEnabled: false, holdingFeeCents: 0 },
   invoicing: { prefix: 'SCE', dueDays: 15, paymentMethods: PAYMENT_METHODS, paymentInstructions: '', footer: '' },
-  finance: { horseUseEnabled: true, horseUseCentsPerLesson: 1000, prorationEnabled: true, invoiceDueDays: 15, invoicePrefix: 'SCE', financialStartDate: '2027-01-01', unconfirmed: ['horseUseCentsPerLesson', 'financialStartDate'] },
+  finance: { horseUseEnabled: true, horseUseCentsPerLesson: 1000, financialStartDate: '2027-01-01', unconfirmed: ['horseUseCentsPerLesson', 'financialStartDate'] },
   backups: { reminderDays: 30, lastBackupAt: null },
   onboarding: { welcomed: false, completed: [] },
 };
