@@ -33,6 +33,23 @@ for (const [name, engine, device] of runs) {
     await page.reload();   // still on Clients: the same private demo comes back
     await page.getByRole('link', { name: /Grace Bennett/ }).filter({ hasText: '$75.00' }).waitFor({ timeout: 30000 });
     t.reloadMs = Date.now() - t0;
+    // Second review (R2): the same unpaid figure on Finances; Barn Care on Today; the Add Lesson form with
+    // several trainers and lesson types shows every picker (R2-7.5); the feed chart as cards on a phone.
+    const base = URL_.replace(/\/$/, '');
+    await page.goto(`${base}/finances`);
+    await page.getByTestId('fin-unpaid').getByText('$1,555.00').waitFor({ timeout: 20000 });
+    await page.goto(`${base}/`);
+    await page.getByTestId('care-upcoming').getByText(/Farrier/).waitFor({ timeout: 20000 });
+    await page.goto(`${base}/lessons/new`);
+    const types = page.getByRole('radiogroup', { name: 'Lesson type' }).getByRole('radio');
+    await types.first().waitFor({ timeout: 20000 });
+    const trainerOpts = await page.getByLabel('Trainer', { exact: true }).locator('option').allTextContents();
+    if ((await types.count()) < 2 || !trainerOpts.includes('Esther') || !trainerOpts.includes('Sample assistant trainer')) throw new Error(`Add Lesson pickers incomplete: ${await types.count()} types, trainers ${trainerOpts.join('/')}`);
+    t.lessonTypes = await types.count();
+    await page.goto(`${base}/horses/feed-chart`);
+    await page.getByTestId('feed-cards').getByText(/Omeprazole/).waitFor({ timeout: 20000 });
+    await page.goto(`${base}/clients`);
+    await page.getByRole('link', { name: /Grace Bennett/ }).waitFor({ timeout: 20000 });
     // Storage proof of concept (D60): the demo's security policy lets Google's sign-in script load,
     // and the website photo test runs against the real Hosting edge cache and Firestore.
     if (errors.length) throw new Error(`console errors: ${errors.join(' | ')}`);

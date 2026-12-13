@@ -219,7 +219,13 @@ export async function completeCareVisit(ctx: Ctx, input: { visitId: string; seen
         const ch = await b.must<Charge>(P.charge(l.chargeId), 'The care charge');
         const inv = ch.data.invoiceId ? await b.get<Invoice>(P.invoice(ch.data.invoiceId)) : null;
         if (inv?.data.status === 'finalized') l.chargeId = (await correctChargeAmount(b, ctx, ch, 0, `${horse} was not seen`, 'Care adjustment')).currentId;
-        else { await neutralizeCharge(b, ch, 'correction', `${horse} was not seen`, `memo_${ctx.commandId}_${l.key}`); l.chargeId = null; }
+        else {
+          await neutralizeCharge(b, ch, 'correction', `${horse} was not seen`, `memo_${ctx.commandId}_${l.key}`);
+          l.chargeId = null;
+          // A care draft left with nothing on it is discarded, so no empty invoice lingers.
+          const draft = inv ? await b.get<Invoice>(P.invoice(inv.id)) : null;
+          if (draft && draft.data.status === 'draft' && draft.data.chargeIds.length === 0) b.update(draft, { status: 'void', voidReason: 'No charges left: horse not seen', totalCents: 0 });
+        }
       }
       l.actualCents = 0;
       b.line({ label: `${horse}: not seen, nothing charged`, kind: 'info' });

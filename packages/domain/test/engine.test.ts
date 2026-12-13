@@ -6,7 +6,7 @@ import {
   recordPayment, applyAccountCredit, reverseAllocation, refundPayment, suggestAllocation,
   runBoardForAccount, correctBoardCharge, setBoardRunStatus,
   recordCharges, recordExpense, reverseExpense, adjustHorseUseCredit, recordOpeningBalance,
-  saveCareVisit, billCareVisit, recordCareActuals, payCareProvider, reconcileCareVisit, completeCareVisit, splitEvenly, type CareVisit,
+  saveCareVisit, billCareVisit, recordCareActuals, payCareProvider, reconcileCareVisit, completeCareVisit, type CareVisit,
   accountPosition, accountStatement, moneyPosition, cashSummary, chargesByCategory,
   type Charge, type Invoice, type Payment, type CreditMemo, type CreditLot, type BoardCredit, type Allocation,
 } from '../src';
@@ -653,15 +653,16 @@ describe('care visits (C1–C6)', () => {
     await expect(completeCareVisit(ctx(), { visitId: 'v1', seen: { l0: false, l1: false } })).rejects.toThrow(/At least one/);
     await run(completeCareVisit, { visitId: 'v1', seen: { l0: false } });
     await run(billCareVisit, { visitId: 'v1' });
-    expect(invoicesOf('acc2')).toHaveLength(0);
+    // Billed in advance, then not seen: the care draft that held only that horse is discarded.
+    await run(saveCareVisit, { visitId: 'v2', date: '2027-01-21', providerName: 'Dr. Vet', categoryId: 'care_vet', lines: [{ key: 'l0', horseId: 'h1', service: 'Coggins', billTo: 'owner', accountId: 'acc2', estimateCents: 4000 }, { key: 'l1', horseId: 'h2', service: 'Coggins', billTo: 'farm', estimateCents: 4000 }] });
+    await run(billCareVisit, { visitId: 'v2' });
+    await run(completeCareVisit, { visitId: 'v2', seen: { l0: false } });
+    expect(invoicesOf('acc2').map((i) => i.status)).toEqual(['void']);
+    expect(position('acc2').balanceDueCents).toBe(0);
+    expect(invoicesOf('acc2').filter((i) => i.status !== 'void')).toHaveLength(0);
     expect(invoicesOf('acc1')).toMatchObject([{ totalCents: 9000 }]);
     await expect(run(saveCareVisit, { visitId: 'v1', date: '2027-01-20', providerName: 'Dr. Vet', categoryId: 'care_vet', lines: [{ key: 'l1', horseId: 'h3', service: 'x', billTo: 'farm', estimateCents: 1 }] })).rejects.toThrow(/completed/);
     checkInvariants();
-  });
-
-  it('a shared cost splits to the cent', () => {
-    expect(splitEvenly(10000, 3)).toEqual([3334, 3333, 3333]);
-    expect(splitEvenly(10000, 3).reduce((a, b) => a + b, 0)).toBe(10000);
   });
 
   it('validates input and protects billed lines', async () => {

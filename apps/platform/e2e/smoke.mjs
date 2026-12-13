@@ -108,7 +108,7 @@ try {
   await page.getByLabel('Morning', { exact: true }).fill('2 qt senior feed');
   await page.getByLabel('Hay', { exact: true }).fill('3 flakes');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await page.getByText('Feeding saved').waitFor();
+  await page.getByText(/Feeding for .* saved/).waitFor();
   await page.getByRole('cell', { name: '2 qt senior feed' }).waitFor();
   await page.getByRole('radio', { name: 'Health' }).click();
   await page.getByRole('button', { name: '+ Coggins' }).click();
@@ -221,34 +221,79 @@ try {
   await confirmPreview('Horse-use credit applied to board');
   await page.getByText('drafted').waitFor();
 
-  S('farrier visit: owner reimburses, farm pays its share, provider paid, reconciled (T7)');
+  S('Barn Care: group farrier appointment, advance billing, mark done once, provider paid, closed (T7, R2-4)');
   await page.goto('http://127.0.0.1:5173/care/new');
+  await page.getByRole('radio', { name: 'Farrier' }).waitFor();
   await page.getByLabel('Provider', { exact: true }).fill('Smith Farrier');
-  await page.getByLabel('Add a horse', { exact: true }).selectOption({ label: 'Biscuit' });
-  await page.getByLabel('Service', { exact: true }).fill('Front shoes');
-  await page.getByLabel('Estimate', { exact: true }).fill('150');
-  await page.getByLabel('Add a horse', { exact: true }).selectOption({ label: 'Maple' });
-  await page.getByLabel('Service', { exact: true }).nth(1).fill('Trim');
-  await page.getByLabel('Estimate', { exact: true }).nth(1).fill('50');
-  await expectValue(page.getByLabel('Who pays', { exact: true }).nth(1), 'farm');
-  await page.getByRole('button', { name: 'Review visit' }).click();
+  await page.getByRole('button', { name: 'All horses' }).click();
+  await page.getByRole('radio', { name: 'Each horse' }).click();
+  await page.getByLabel('Service for Biscuit', { exact: true }).fill('Front shoes');
+  await page.getByLabel('Amount', { exact: true }).nth(0).fill('150');
+  await page.getByLabel('Service for Maple', { exact: true }).fill('Trim');
+  await page.getByLabel('Amount', { exact: true }).nth(1).fill('50');
+  await expectValue(page.getByLabel('Who pays for Maple', { exact: true }), 'farm');
+  await page.getByRole('button', { name: 'Review appointment' }).click();
   await confirmPreview('Nothing is charged until you bill the owners.');
-  await page.getByRole('button', { name: 'Bill owners' }).click();
+  await page.getByRole('button', { name: 'Bill owners in advance' }).click();
+  await page.getByTestId('care-review').getByText(/Jordan Lee · \$150\.00/).waitFor();      // review before any charge
+  await page.getByRole('button', { name: 'Continue' }).click();
   await confirmPreview('Draft care invoice for Jordan Lee');
-  await page.getByRole('button', { name: 'Actual amounts' }).click();
-  await page.getByLabel('Biscuit: Front shoes', { exact: true }).fill('165');
-  await page.getByRole('button', { name: 'Preview' }).click();
+  await page.getByRole('button', { name: 'Mark as done' }).click();
+  await page.getByLabel('Amount for Biscuit', { exact: true }).fill('165');
+  await page.getByRole('button', { name: 'Add a note' }).first().click();
+  await page.getByLabel('Note for Biscuit', { exact: true }).fill('Reset fronts; slight flare left fore');
+  await page.getByRole('button', { name: 'Continue' }).click();
   await confirmPreview('Current amount 150.00 → 165.00');
-  await page.getByText('Amounts entered').waitFor();
+  await page.getByText(/History updated for 2 horses/).waitFor();
+  await page.getByText('Provider to pay').first().waitFor();
+  await page.getByRole('link', { name: 'Next appointment' }).waitFor();                     // repeats every 6 weeks
   await page.getByRole('button', { name: 'Pay provider' }).click();
   await expectValue(page.getByLabel('Amount paid', { exact: true }), '215.00');
   await page.getByRole('button', { name: 'Preview' }).click();
   await confirmPreview('Paid Smith Farrier');
-  await page.getByRole('button', { name: 'Close visit' }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await confirmPreview();
   await page.getByText('Closed', { exact: true }).waitFor();
-  await page.getByRole('heading', { name: 'Farrier visit' }).waitFor();
+  await page.getByRole('heading', { name: 'Farrier appointment' }).waitFor();
   await shot('09a-care-reconciled');
+
+  S('Barn Care: a horse not seen is not charged, even after advance billing; no duplicate charges (R2-4)');
+  await page.goto('http://127.0.0.1:5173/care/new');
+  await page.getByRole('radio', { name: 'Vaccinations' }).click();
+  await page.getByLabel('Provider', { exact: true }).fill('Dr. Sample');
+  await page.getByRole('button', { name: 'All horses' }).click();
+  await page.getByLabel('Price per horse', { exact: true }).fill('90');
+  await page.getByRole('button', { name: 'Review appointment' }).click();
+  await confirmPreview();
+  await page.getByRole('button', { name: 'Bill owners in advance' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await confirmPreview('Draft care invoice for Jordan Lee');
+  await page.getByRole('button', { name: 'Mark as done' }).click();
+  await page.getByLabel('Biscuit was seen', { exact: true }).uncheck();
+  await page.getByRole('checkbox', { name: 'Schedule the next appointment' }).uncheck();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await confirmPreview('Biscuit: not seen, nothing charged');
+  await page.getByText('Not seen', { exact: true }).waitFor();
+  if (await page.getByRole('button', { name: /bill owners/i }).count()) throw new Error('A horse that was not seen is still waiting to be billed');
+  await shot('09b-care-exception');
+
+  S('health: bulk vaccination update with an exception; Coggins never assumed current (R2-5)');
+  await page.goto('http://127.0.0.1:5173/horses/vaccinations');
+  await page.getByLabel('Which vaccines (optional)', { exact: true }).fill('Spring: EWT, West Nile, Rabies');
+  await page.getByRole('checkbox', { name: 'Maple' }).uncheck();
+  await page.getByRole('button', { name: 'Save for 1 horse' }).click();
+  await page.getByText('Vaccinations recorded for 1 horse').waitFor();
+  const overview = page.getByTestId('health-overview');
+  const biscuitCard = overview.getByRole('link', { name: /Biscuit/ });
+  const mapleCard = overview.getByRole('link', { name: /Maple/ });
+  await biscuitCard.locator('.health-cell', { hasText: 'Vaccinations' }).getByText('Current').waitFor();
+  await mapleCard.locator('.health-cell', { hasText: 'Vaccinations' }).getByText('Current').waitFor();   // from the Barn Care vaccinations completed above
+  await mapleCard.locator('.health-cell', { hasText: 'Coggins' }).getByText('Not on file').waitFor();     // never assumed current
+  await biscuitCard.locator('.health-cell', { hasText: 'Farrier' }).getByText(/Next/).waitFor();         // from the completed appointment
+  await shot('09e-health-overview');
+  await biscuitCard.click();
+  await page.getByTestId('health-glance').waitFor();
+  await page.getByText('Front shoes').first().waitFor();                                                  // history from Barn Care
 
   S('T10: turn Lessons off, history stays; turn back on');
   await page.goto('http://127.0.0.1:5173/settings/services');
@@ -418,6 +463,7 @@ try {
   await page.getByText(/1 past lesson/).waitFor();
   await shot('11-demo-today');
   await page.getByText('Admiral: Rabies').waitFor();                          // sample reminders on Today
+  await page.getByTestId('care-upcoming').getByText(/Farrier · Sample Farrier Co\./).waitFor();   // the barn's next farrier round
   await page.getByText('Pepper: Coggins test').waitFor();
   await nav('Horses');
   await page.getByRole('link', { name: /Juniper/ }).waitFor();
@@ -434,8 +480,14 @@ try {
   await page.getByText('These are sample images').waitFor();
   await shot('15-horse-media');
   await page.goto('http://127.0.0.1:5173/horses/feed-chart');
-  await page.getByText(/Allergies: Sensitive to permethrin/).waitFor();
-  await page.getByRole('cell', { name: /Omeprazole/ }).waitFor();
+  await page.getByTestId('feed-cards').getByText(/Allergies: Sensitive to permethrin/).waitFor();
+  await page.getByTestId('feed-cards').getByText(/Omeprazole/).waitFor();      // phone: one card per horse
+  await page.getByRole('button', { name: 'Edit feeding for Juniper' }).click();
+  await page.getByLabel('Morning', { exact: true }).fill('3 qt performance feed + 1 cup oil');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Feeding for Juniper saved').waitFor();
+  await page.getByRole('heading', { name: 'Feed chart' }).waitFor();             // still on the chart
+  await page.getByTestId('feed-cards').getByText('3 qt performance feed + 1 cup oil').waitFor();
   await shot('15b-feed-chart');
   await page.goto('http://127.0.0.1:5173/horses');
   await page.getByRole('link', { name: /Juniper/ }).click();

@@ -100,3 +100,51 @@ export function heightText(hands: number | null | undefined, inches: number | nu
   if (!hands) return '';
   return `${hands}${inches ? `.${inches}` : ''} hh`;
 }
+
+/* ---------------------------------------------------------------- R2-5: simplified health */
+
+export type HealthState = DueState | 'unknown';
+export interface HorseHealth {
+  horseId: string;
+  /** The one general vaccination due date: the earliest due among the latest record of each vaccine. */
+  vaccinesDue: Day | null; vaccines: HealthState;
+  /** Never assumed current: no Coggins on file is 'unknown'. Expiry is the record's date, or a year after the test. */
+  cogginsExpires: Day | null; coggins: HealthState;
+  nextFarrier: Day | null; farrier: HealthState;
+  nextDental: Day | null; dental: HealthState;
+}
+export interface PlannedCare { horseIds: string[]; kind: 'farrier' | 'dental' | 'vet' | 'vaccinations' | 'coggins' | 'other'; date: Day }
+
+function latestOf(records: HorseRecord[], kind: RecordKind): HorseRecord | null {
+  let best: HorseRecord | null = null;
+  for (const r of records) if (r.kind === kind && (!best || r.date > best.date)) best = r;
+  return best;
+}
+/**
+ * One horse's health at a glance, from its records and any scheduled Barn Care appointments.
+ * A scheduled appointment counts as the next date when it is sooner than the record's due date.
+ */
+export function horseHealth(horseId: string, records: HorseRecord[], today: Day, planned: PlannedCare[] = [], soonDays = 30): HorseHealth {
+  const mine = records.filter((r) => r.horseId === horseId);
+  const state = (d: Day | null): HealthState => (d ? dueState(d, today, soonDays) : 'unknown');
+  const plannedFor = (kind: PlannedCare['kind']) => planned.filter((p) => p.kind === kind && p.date >= today && p.horseIds.includes(horseId)).map((p) => p.date).sort()[0] ?? null;
+  const earliest = (...d: (Day | null | undefined)[]) => (d.filter(Boolean) as Day[]).sort()[0] ?? null;
+
+  const byVaccine = new Map<string, HorseRecord>();
+  for (const r of mine) if (r.kind === 'vaccination') { const k = r.title.trim().toLowerCase(); const c = byVaccine.get(k); if (!c || r.date > c.date) byVaccine.set(k, r); }
+  const vaccinesDue = earliest(...[...byVaccine.values()].map((r) => r.nextDue));
+  const cog = latestOf(mine, 'coggins');
+  const cogginsExpires = cog ? cog.nextDue ?? addMonths(cog.date, 12) : null;
+  const farrier = latestOf(mine, 'farrier');
+  const dental = latestOf(mine, 'dental');
+  const nextFarrier = earliest(farrier?.nextDue, plannedFor('farrier'));
+  const nextDental = earliest(dental?.nextDue, plannedFor('dental'));
+  return {
+    horseId,
+    vaccinesDue, vaccines: byVaccine.size ? (vaccinesDue ? state(vaccinesDue) : 'ok') : 'unknown',
+    cogginsExpires, coggins: state(cogginsExpires),
+    nextFarrier, farrier: nextFarrier ? state(nextFarrier) : 'unknown',
+    nextDental, dental: nextDental ? state(nextDental) : 'unknown',
+  };
+}
+export const HEALTH_WORDS: Record<HealthState, string> = { ok: 'Current', soon: 'Due soon', overdue: 'Overdue', unknown: 'Not on file' };

@@ -257,3 +257,15 @@ Added alongside the original review; nothing above was removed. "Test" names the
 | R2-11.1 | Status and acceptance test for every finding in both reviews | 🟨 | This document |
 | R2-11.2 | Test workflows on the deployed demo | ⬜ | deploy/live-e2e.mjs |
 | R2-11.3 | Intermittent Android demo setup: keep investigating; not resolved on one run | 🟨 | Single-flight fix deployed; live test repeated each deploy |
+
+### Finding R2-7.5: why Penelope did not see the trainer and lesson type pickers
+The Add Lesson form was built to hide choices that had only one answer: the lesson type picker
+appeared only when **more than one** lesson type was offered, and the trainer picker only when
+**two or more** trainers were saved in Settings › Lessons & packages. The invited review account had
+sample data that predates the sample trainers (Dec 12 seed), so it had no saved trainers, and the
+form also kept the old build in the cache until the R2-1 update fix. Both reproduce what she saw:
+the form was not unfinished, it hid the pickers on purpose. Her account's data was not opened to confirm.
+**Fix (deployed):** the lesson type (with its price) is always shown, the trainer picker shows
+whenever any trainer is saved, and with none it says "Trainer: you" with a link to add trainers.
+The live test now opens Add Lesson in a fresh demo with two trainers and several lesson types on
+iPhone (WebKit) and Android (Chromium) and fails if any picker is missing.

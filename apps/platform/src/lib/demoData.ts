@@ -103,7 +103,7 @@ export async function loadSampleData(progress: (msg: string) => void): Promise<v
   });
   const maple = await horse('Maple', ['farm', 'lesson'], null, false, {
     pic: { coat: 'chestnut', scene: 0, blaze: true }, breed: 'Quarter Horse', coat: 'chestnut', color: 'Chestnut', sex: 'mare', birthYear: Number(T.slice(0, 4)) - 14, heightHands: 15, heightInches: 1, markings: 'Blaze, two hind socks',
-    stall: '3', turnout: 'Front pasture, days', feeding: { am: '2 qt senior feed', pm: '2 qt senior feed', hay: 'Free-choice round bale in pasture' },
+    stall: '3', turnout: 'Front pasture, days', feeding: { am: '2 qt senior feed, wetted', pm: '2 qt senior feed, wetted', hay: 'Free-choice round bale in pasture; 2 flakes in stall if stalled', supplements: 'Vitamin E (PM)', notes: 'Slow eater with older teeth. Wet her feed and give her time.' },
     vet: { name: 'Sample Equine Vet', phone: '(555) 010-2000' }, farrier: { name: 'Sample Farrier Co.', phone: '(555) 010-3000' },
     documents: [{ name: 'Coggins certificate', kind: 'Coggins', date: addDays(T, -120), sample: true }],
   });
@@ -119,7 +119,7 @@ export async function loadSampleData(progress: (msg: string) => void): Promise<v
   const admiral = await horse('Admiral', ['private'], hayes.id, false, {
     pic: { coat: 'black', scene: 3 }, breed: 'Warmblood', coat: 'black', color: 'Black', sex: 'gelding', birthYear: Number(T.slice(0, 4)) - 9, heightHands: 16, heightInches: 3, markings: 'Small star',
     stall: '6', turnout: 'Individual turnout, afternoons', turnoutNotes: 'Turn out alone; kicks at new horses.', allergies: 'Sensitive to permethrin fly spray. Use the citronella spray in the tack room.', restrictions: 'No jumping until the vet rechecks his left front.',
-    feeding: { am: '2 qt low-starch feed', pm: '2 qt low-starch feed', hay: '3 flakes timothy', supplements: 'Magnesium' },
+    feeding: { am: '2 qt low-starch feed', midday: '1 flake timothy in a slow feeder', pm: '2 qt low-starch feed', hay: '3 flakes timothy, morning and night', supplements: 'Magnesium (AM), joint supplement (PM)', notes: 'Feed first; he paws if he waits. No alfalfa.' },
     vet: { name: 'Sample Equine Vet', phone: '(555) 010-2000' }, farrier: { name: 'Sample Farrier Co.', phone: '(555) 010-3000' },
     documents: [{ name: 'Pre-purchase exam', kind: 'Vet report', date: addDays(T, -400), sample: true }],
   });
@@ -254,6 +254,13 @@ export async function loadSampleData(progress: (msg: string) => void): Promise<v
   await run(recordCareActuals, { visitId, actuals: { l0: 16000, l1: 5000, l2: 4500 } });
   await run(billCareVisit, { visitId });
   await run(payCareProvider, { visitId, datePaid: addDays(T, -5), amountCents: 25500, method: 'check' });
+  // The next farrier round for the whole barn, scheduled with no charges (R2-4): shows on Today and in Barn Care.
+  await run(saveCareVisit, { visitId: newId(), date: addDays(T, 8), time: '09:00', providerName: 'Sample Farrier Co.', categoryId: 'care_farrier', kind: 'farrier', repeatWeeks: 6, notes: 'Bring Pepper and Maple in from the paddock first.', lines: [
+    { key: 'l0', horseId: juniper, service: 'Front shoes', billTo: 'owner', accountId: delgado.id, estimateCents: 16000 },
+    { key: 'l1', horseId: admiral, service: 'Trim', billTo: 'owner', accountId: hayes.id, estimateCents: 5000 },
+    { key: 'l2', horseId: pepper, service: 'Trim', billTo: 'farm', estimateCents: 4500 },
+    { key: 'l3', horseId: maple, service: 'Trim', billTo: 'farm', estimateCents: 4500 },
+  ] });
 
   progress('Expenses');
   await run(recordExpense, { datePaid: addDays(T, -12), vendor: 'Sample Feed & Hay', categoryId: 'hay', amountCents: 48000, method: 'check', description: 'Hay delivery (sample)' });

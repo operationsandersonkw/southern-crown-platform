@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { careReminders, suggestNextDue, dueText, dueState, addMonths, ageText, heightText, type HorseRecord } from '../src';
+import { careReminders, suggestNextDue, dueText, dueState, addMonths, ageText, heightText, horseHealth, type HorseRecord } from '../src';
 
 const r = (id: string, x: Partial<HorseRecord>): HorseRecord & { id: string } => ({ id, horseId: 'h1', kind: 'coggins', date: '2026-01-10', title: 'Coggins', sharing: 'barn', ...x });
 
@@ -34,5 +34,29 @@ describe('horse care records', () => {
     expect(ageText(2014, '2026-12-13')).toBe('12 years');
     expect(heightText(15, 2)).toBe('15.2 hh');
     expect(heightText(14, 0)).toBe('14 hh');
+  });
+});
+
+describe('R2-5 horse health at a glance', () => {
+  const T = '2027-03-01';
+  const rec = (kind: HorseRecord['kind'], date: string, nextDue: string | null, title: string = kind): HorseRecord & { id: string } => ({ id: `${kind}${date}${title}`, horseId: 'h1', kind, date, title, nextDue, sharing: 'barn' });
+  it('no Coggins on file is unknown, never current', () => {
+    const h = horseHealth('h1', [], T);
+    expect(h.coggins).toBe('unknown');
+    expect(h.vaccines).toBe('unknown');
+    expect(h.cogginsExpires).toBeNull();
+  });
+  it('Coggins expires a year after the test when no date was entered; overdue after that', () => {
+    expect(horseHealth('h1', [rec('coggins', '2026-03-10', null)], T)).toMatchObject({ cogginsExpires: '2027-03-10', coggins: 'soon' });
+    expect(horseHealth('h1', [rec('coggins', '2026-02-01', null)], T).coggins).toBe('overdue');
+    expect(horseHealth('h1', [rec('coggins', '2026-02-01', null), rec('coggins', '2027-02-20', '2028-02-20')], T).coggins).toBe('ok');
+  });
+  it('one general vaccination date: the earliest due among each vaccine’s latest record', () => {
+    const h = horseHealth('h1', [rec('vaccination', '2026-04-01', '2027-04-01', 'Rabies'), rec('vaccination', '2026-09-01', '2027-03-15', 'Flu/Rhino'), rec('vaccination', '2025-09-01', '2026-09-01', 'Flu/Rhino')], T);
+    expect(h).toMatchObject({ vaccinesDue: '2027-03-15', vaccines: 'soon' });
+  });
+  it('a scheduled appointment counts as the next farrier date when it is sooner', () => {
+    const h = horseHealth('h1', [rec('farrier', '2027-02-01', '2027-03-20')], T, [{ horseIds: ['h1'], kind: 'farrier', date: '2027-03-08' }]);
+    expect(h).toMatchObject({ nextFarrier: '2027-03-08', farrier: 'soon', dental: 'unknown' });
   });
 });

@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { boardDueDate, careReminders, completeLesson, daysBetween, recordCharges, dueText, formatCents, formatDay, formatTime, invoiceStatus, normalizeBoarding, RECORD_LABELS, todayInBusinessTz, type CareVisit, type HorseRecord, type Invoice } from '@sce/domain';
+import { addDaysTo, careKindOf, CARE_KIND_LABEL, boardDueDate, careReminders, completeLesson, daysBetween, recordCharges, dueText, formatCents, formatDay, formatTime, invoiceStatus, normalizeBoarding, RECORD_LABELS, todayInBusinessTz, type CareVisit, type HorseRecord, type Invoice } from '@sce/domain';
 import { can } from '../lib/auth';
 import { HorseAvatar } from '../ui/HorsePortrait';
 import { useProfile } from '../lib/auth';
 import { useCol, useDocData } from '../lib/data';
 import { useCommand } from '../lib/commands';
+import { careNextStep } from '../lib/careStatus';
 import { useModules } from '../lib/modules';
 import { useMoney, useAccounts, useHorses, useRiders, useSummaries, type LessonDoc } from '../lib/lookups';
 import { Card, Empty, Money, prettyDate } from '../ui/kit';
@@ -32,7 +33,9 @@ export function Today() {
   const invoices = useCol<Invoice>('invoices', [where('status', '==', 'finalized')], 'fin');
   const boardRun = useDocData<{ status: string }>(`boardRuns/${month}`);
   const care = useCol<CareVisit>(on('care') ? 'careVisits' : null, [where('status', 'in', ['planned', 'completed'])], 'open');
-  const careToday = care.data.filter((v) => v.date === today);
+  const careToday = care.data.filter((v) => v.date === today && !v.completedOn);
+  const soon = addDaysTo(today, 14);
+  const careSoon = care.data.filter((v) => !v.completedOn && v.status === 'planned' && v.date > today && v.date <= soon).sort((a, b) => a.date.localeCompare(b.date));
   const records = useCol<HorseRecord>(can(me, 'horses') || can(me, 'care') ? 'horseRecords' : null);
   const lateFees = useCol<{ sourceId: string }>(on('boarding') && can(me, 'finance') ? 'charges' : null, [where('sourceType', '==', 'lateFee')], 'late');
   const backups = useDocData<{ lastBackupAt?: string | null; reminderDays?: number }>(me.role === 'owner' ? 'settings/backups' : null);
@@ -40,7 +43,9 @@ export function Today() {
   const boardPolicy = useDocData<Record<string, unknown>>(on('boarding') ? 'settings/boarding' : null);
   const activeHorses = new Set(horses.data.filter((h) => h.status !== 'archived').map((h) => h.id));
   const reminders = careReminders(records.data, today, 30, activeHorses);
-  const careDue = care.data.filter((v) => v.date < today);
+  const withCoggins = new Set(records.data.filter((r) => r.kind === 'coggins').map((r) => r.horseId));
+  const noCoggins = records.loading ? 0 : [...activeHorses].filter((hId) => !withCoggins.has(hId)).length;
+  const careDue = care.data.filter((v) => v.date < today || (v.completedOn && v.date <= today));
 
   const backupDue = !!backups.data?.lastBackupAt && daysBetween(backups.data.lastBackupAt, today) >= (backups.data.reminderDays ?? 30);
   const overdue = invoices.data.filter((i) => invoiceStatus(i, today) === 'overdue');
@@ -88,26 +93,30 @@ export function Today() {
             {overdue.length > 0 && <li><div className="grow"><div className="title">{money.total.overdueCount || overdue.length} overdue invoice{(money.total.overdueCount || overdue.length) > 1 ? 's' : ''}</div><div className="sub">{formatCents(money.total.overdueCents)} past due</div></div><Link className="btn btn-quiet btn-sm" to="/finances">Open</Link></li>}
             {lateCandidates.map((i) => <li key={`late-${i.id}`}><div className="grow"><div className="title">Late fee suggested: {accounts.byId[i.accountId]?.name ?? 'Client'}</div><div className="sub">Board invoice {i.number} is {daysBetween(i.dueDate, today)} days past due · {formatCents(policy.lateFeeCents)}</div></div><button className="btn btn-quiet btn-sm" onClick={() => addLateFee(i)}>Add fee</button></li>)}
             {on('boarding') && !boardRun.loading && boardRun.data?.status !== 'finalized' && <li><div className="grow"><div className="title">Board for {prettyDate(`${month}-01`, { month: 'long' })} {boardRun.data ? 'is in progress' : 'has not been run'}</div><div className="sub">Due {formatDay(boardDueDate(month, normalizeBoarding(boardPolicy.data)), 'long')}</div></div><Link className="btn btn-quiet btn-sm" to="/boarding/batch">Run</Link></li>}
-            {careDue.map((v) => <li key={v.id}><div className="grow"><div className="title">Care visit with {v.providerName} ({formatDay(v.date, 'short')})</div><div className="sub">{v.status === 'planned' ? 'Enter actual amounts' : v.lines.some((l) => l.billTo === 'owner' && !l.chargeId && (l.actualCents ?? l.estimateCents) > 0) ? 'Bill the owners' : !(v.providerExpenseIds ?? []).length ? 'Pay the provider' : 'Ready to close'}</div></div><Link className="btn btn-quiet btn-sm" to={`/care/${v.id}`}>Open</Link></li>)}
+            {careDue.map((v) => <li key={v.id}><div className="grow"><div className="title">{CARE_KIND_LABEL[careKindOf(v)]} with {v.providerName} ({formatDay(v.date, 'short')})</div><div className="sub">{careNextStep(v, today).label}</div></div><Link className="btn btn-quiet btn-sm" to={`/care/${v.id}`}>Open</Link></li>)}
             {backupDue && <li><div className="grow"><div className="title">Time to download a backup</div><div className="sub">Last one was {formatDay(backups.data!.lastBackupAt!, 'long')}</div></div><Link className="btn btn-quiet btn-sm" to="/settings/backups">Open</Link></li>}
             {lowCredits.map((s) => <li key={s.id}><div className="grow"><div className="title">{accounts.byId[s.id]?.name}: 1 lesson credit left</div></div><Link className="btn btn-quiet btn-sm" to={`/clients/${s.id}`}>Open</Link></li>)}
           </ul>
         </Card>
       )}
 
-      {reminders.length > 0 && (
-        <Card title="Horse care coming due" action={<Link className="small" to="/horses">All horses</Link>}>
+      {(reminders.length > 0 || noCoggins > 0) && (
+        <Card title="Horse care coming due" action={<Link className="small" to="/horses/health">Health overview</Link>}>
           <ul className="list">{reminders.slice(0, 8).map((r) => {
             const h = horses.byId[r.horseId];
             return <li key={r.recordId}><Link className="rowlink" to={`/horses/${r.horseId}`}>{h && <HorseAvatar h={h} size={40} />}<span className="grow"><span className="title">{h?.name ?? 'Horse'}: {r.kind === 'vaccination' ? r.title : RECORD_LABELS[r.kind]}</span><br /><span className={`sub${r.state === 'overdue' ? ' error-text' : ''}`}>{r.kind === 'coggins' && r.state === 'overdue' ? 'Expired' : dueText(r.nextDue, today)} · {formatDay(r.nextDue, 'short')}</span></span>›</Link></li>;
           })}</ul>
           {reminders.length > 8 && <p className="hint">And {reminders.length - 8} more on the horses' Health pages.</p>}
+          {noCoggins > 0 && <p className="small" style={{ marginBottom: 0 }}><Link to="/horses/health">{noCoggins} horse{noCoggins === 1 ? ' has' : 's have'} no Coggins on file</Link></p>}
         </Card>
       )}
 
-      {careToday.length > 0 && (
-        <Card title="Horse care today">
-          <ul className="list">{careToday.map((v) => <li key={v.id}><Link className="rowlink" to={`/care/${v.id}`}><span className="grow"><span className="title">{v.providerName}</span><br /><span className="sub">{v.lines.map((l) => horses.byId[l.horseId]?.name ?? 'Horse').filter((x, i, a) => a.indexOf(x) === i).join(', ')}</span></span>›</Link></li>)}</ul>
+      {(careToday.length > 0 || careSoon.length > 0) && (
+        <Card title="Barn Care" action={<Link className="small" to="/care">All</Link>}>
+          <ul className="list" data-testid="care-upcoming">{[...careToday, ...careSoon].map((v) => {
+            const names = [...new Set(v.lines.map((l) => horses.byId[l.horseId]?.name ?? 'Horse'))];
+            return <li key={v.id}><Link className="rowlink" to={`/care/${v.id}`}><span className="grow"><span className="title">{CARE_KIND_LABEL[careKindOf(v)]}{v.providerName ? ` · ${v.providerName}` : ''}</span><br /><span className="sub">{v.date === today ? 'Today' : formatDay(v.date, 'weekday')}{v.time ? ` at ${formatTime(v.time)}` : ''} · {names.length > 3 ? `${names.length} horses` : names.join(', ')}</span></span>›</Link></li>;
+          })}</ul>
         </Card>
       )}
 

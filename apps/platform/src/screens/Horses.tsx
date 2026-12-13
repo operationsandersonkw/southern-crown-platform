@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
-import { addDoc, deleteDoc, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { addDoc, deleteDoc, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import {
   ageText, careReminders, COMMON_VACCINES, dueState, dueText, formatCents, formatDay, formatTime, heightText, parseDollars, RECORD_KINDS, RECORD_LABELS,
-  suggestNextDue, todayInBusinessTz, type BoardAssignment, type CareVisit, type HorseRecord, type RecordKind,
+  suggestNextDue, todayInBusinessTz, horseHealth, addMonths, careKindOf, HEALTH_WORDS, type BoardAssignment, type CareVisit, type HealthState, type HorseRecord, type PlannedCare, type RecordKind,
 } from '@sce/domain';
 import { can, useProfile } from '../lib/auth';
 import { useCol, useDocData, dref, cref, type Row } from '../lib/data';
@@ -28,6 +29,7 @@ export function HorsesNav() {
   return (
     <nav className="subnav" aria-label="Horses">
       <NavLink to="/horses" end className={({ isActive }) => (isActive ? 'on' : '')}>All horses</NavLink>
+      <NavLink to="/horses/health" className={({ isActive }) => (isActive ? 'on' : '')}>Health</NavLink>
       <NavLink to="/horses/feed-chart" className={({ isActive }) => (isActive ? 'on' : '')}>Feed chart</NavLink>
       {on('boarding') && <NavLink to="/boarding" className={({ isActive }) => (isActive ? 'on' : '')}>Boarding</NavLink>}
       {on('care') && <NavLink to="/care" className={({ isActive }) => (isActive ? 'on' : '')}>Barn Care</NavLink>}
@@ -35,17 +37,50 @@ export function HorsesNav() {
   );
 }
 
-/** One page for the feed room: every active horse's feeding, medications and alerts. Prints cleanly. */
+/**
+ * One page for the feed room (R2-6): every active horse's feeding, medications and alerts.
+ * Phones get one card per horse; print and wide screens get a compact table. Tap a horse to edit
+ * its feeding right here; the chart and the profile share the same record.
+ */
 export function FeedChart() {
   const today = todayInBusinessTz();
+  const me = useProfile();
   const horses = useHorses();
+  const [editing, setEditing] = useState<string | null>(null);
   const list = horses.sorted.filter((h) => h.status !== 'archived');
   const meds = (h: Horse) => (h.medications ?? []).filter((m) => !m.until || m.until >= today);
+  const editable = can(me, 'horses');
+  const alerts = (h: Horse) => <>
+    {h.allergies && <div className="feed-alert">Allergies: {h.allergies}</div>}
+    {h.restrictions && <div className="feed-alert">{h.restrictions}</div>}
+  </>;
+  const medsList = (h: Horse) => meds(h).map((m, i) => <div key={i} className="feed-med"><strong>{m.name}</strong>{m.dose ? ` ${m.dose}` : ''}{m.when ? ` · ${m.when}` : ''}{m.until ? <span className="sub"> (until {formatDay(m.until, 'short')})</span> : null}</div>);
+  const editing_ = editing ? horses.byId[editing] : null;
   return (
     <Page title="Feed chart" action={<button className="btn btn-quiet btn-sm noprint" onClick={() => window.print()}>Print</button>}>
       <div className="noprint"><HorsesNav /></div>
       <p className="print-only feed-print-title"><strong>Feed chart</strong> · {formatDay(today, 'long')}</p>
-      {horses.loading ? <Empty>Loading…</Empty> : list.length === 0 ? <Card><Empty>No horses yet.</Empty></Card> : (
+      {horses.loading ? <Empty>Loading…</Empty> : list.length === 0 ? <Card><Empty>No horses yet.</Empty></Card> : <>
+        <div className="feed-cards noprint" data-testid="feed-cards">{list.map((h) => {
+          const f = h.feeding ?? {};
+          const body = <>
+            <div className="feed-card-head"><span className="title">{h.name}</span>{h.stall ? <span className="sub">Stall {h.stall}</span> : null}</div>
+            {alerts(h)}
+            <dl className="feed-dl">
+              {f.am && <><dt>Morning</dt><dd>{f.am}</dd></>}
+              {f.midday && <><dt>Midday</dt><dd>{f.midday}</dd></>}
+              {f.pm && <><dt>Evening</dt><dd>{f.pm}</dd></>}
+              {f.hay && <><dt>Hay</dt><dd>{f.hay}</dd></>}
+              {f.supplements && <><dt>Supplements</dt><dd>{f.supplements}</dd></>}
+              {meds(h).length > 0 && <><dt>Medications</dt><dd>{medsList(h)}</dd></>}
+            </dl>
+            {f.notes && <div className="feed-note">{f.notes}</div>}
+            {!f.am && !f.pm && !f.hay && <div className="muted small">No feeding entered yet.</div>}
+          </>;
+          return editable
+            ? <button key={h.id} type="button" className="card feed-card" aria-label={`Edit feeding for ${h.name}`} onClick={() => setEditing(h.id)}>{body}</button>
+            : <div key={h.id} className="card feed-card">{body}</div>;
+        })}</div>
         <div className="feed-chart-wrap">
           <table className="feed-chart">
             <thead><tr><th scope="col">Horse</th><th scope="col">Morning</th><th scope="col">Midday</th><th scope="col">Evening</th><th scope="col">Hay</th><th scope="col">Supplements & medications</th></tr></thead>
@@ -53,22 +88,137 @@ export function FeedChart() {
               const f = h.feeding ?? {};
               return (
                 <tr key={h.id}>
-                  <th scope="row"><Link to={`/horses/${h.id}`}>{h.name}</Link>{h.stall ? <div className="sub">Stall {h.stall}</div> : null}</th>
+                  <th scope="row">{editable ? <button type="button" className="linkish-row feed-name" onClick={() => setEditing(h.id)} aria-label={`Edit feeding for ${h.name} (table)`}>{h.name}</button> : h.name}{h.stall ? <div className="sub">Stall {h.stall}</div> : null}</th>
                   <td>{f.am || '—'}</td><td>{f.midday || '—'}</td><td>{f.pm || '—'}</td><td>{f.hay || '—'}</td>
                   <td>
                     {f.supplements && <div>{f.supplements}</div>}
-                    {meds(h).map((m, i) => <div key={i}><strong>{m.name}</strong>{m.dose ? ` ${m.dose}` : ''}{m.when ? ` · ${m.when}` : ''}</div>)}
+                    {medsList(h)}
                     {f.notes && <div className="sub">{f.notes}</div>}
-                    {h.allergies && <div className="feed-alert">Allergies: {h.allergies}</div>}
-                    {!f.supplements && !meds(h).length && !f.notes && !h.allergies && '—'}
+                    {alerts(h)}
+                    {!f.supplements && !meds(h).length && !f.notes && !h.allergies && !h.restrictions && '—'}
                   </td>
                 </tr>
               );
             })}</tbody>
           </table>
         </div>
+      </>}
+      <p className="hint noprint">{editable ? 'Tap a horse to change its feeding. ' : ''}The chart and each horse's profile show the same information. Finished medications drop off automatically.</p>
+      {editing_ && <FeedingSheet id={editing_.id} h={editing_} onClose={() => setEditing(null)} />}
+    </Page>
+  );
+}
+
+/* ------------------------------------------------------------------ R2-5 health overview */
+
+const HEALTH_TONE: Record<HealthState, 'good' | 'warn' | 'bad' | 'neutral'> = { ok: 'good', soon: 'warn', overdue: 'bad', unknown: 'neutral' };
+function HealthCell({ label, state, date, expires }: { label: string; state: HealthState; date: string | null; expires?: boolean }) {
+  return (
+    <div className="health-cell"><span className="health-label">{label}</span>
+      <Badge tone={HEALTH_TONE[state]}>{state === 'overdue' && expires ? 'Expired' : HEALTH_WORDS[state]}</Badge>
+      {date && <span className="sub">{expires ? 'Expires' : state === 'overdue' ? 'Was due' : 'Next'} {formatDay(date, 'short')}</span>}
+    </div>
+  );
+}
+export function usePlannedCare(enabled: boolean): PlannedCare[] {
+  const visits = useCol<CareVisit>(enabled ? 'careVisits' : null, [where('status', '==', 'planned')], 'planned');
+  return visits.data.filter((v) => !v.completedOn).map((v) => ({ horseIds: v.lines.map((l) => l.horseId), kind: careKindOf(v), date: v.date }));
+}
+
+/** Every horse's vaccinations, Coggins, farrier and dental in one place (R2-5). */
+export function HealthOverview() {
+  const today = todayInBusinessTz();
+  const me = useProfile();
+  const { on } = useModules();
+  const horses = useHorses();
+  const records = useCol<HorseRecord>('horseRecords');
+  const planned = usePlannedCare(on('care') && (can(me, 'care') || can(me, 'finance')));
+  const list = horses.sorted.filter((h) => h.status !== 'archived');
+  const rows = list.map((h) => ({ h, x: horseHealth(h.id, records.data, today, planned) }));
+  const count = (k: 'coggins' | 'vaccines', s: HealthState[]) => rows.filter((r) => s.includes(r.x[k])).length;
+  const noCoggins = count('coggins', ['unknown']);
+  const cogginsBad = count('coggins', ['overdue', 'soon']);
+  const vaccBad = count('vaccines', ['overdue', 'soon']);
+  return (
+    <Page title="Health" action={<Link className="btn btn-quiet btn-sm" to="/horses/vaccinations">Update vaccinations</Link>}>
+      <HorsesNav />
+      <div className="stat-row" style={{ marginBottom: 12 }}>
+        <div className={`stat-tile${cogginsBad ? ' bad' : ''}`}><span className="qf-label">Coggins expiring or expired</span><span className="stat-num">{cogginsBad}</span><span className="sub">{noCoggins ? `${noCoggins} with none on file` : 'Every horse has one on file'}</span></div>
+        <div className={`stat-tile${vaccBad ? ' bad' : ''}`}><span className="qf-label">Vaccinations due</span><span className="stat-num">{vaccBad}</span><span className="sub">in the next 30 days or overdue</span></div>
+      </div>
+      {horses.loading ? <Empty>Loading…</Empty> : list.length === 0 ? <Card><Empty>No horses yet.</Empty></Card> : (
+        <div className="health-list" data-testid="health-overview">{rows.map(({ h, x }) => (
+          <Link key={h.id} to={`/horses/${h.id}?tab=health`} className="card health-card">
+            <div className="health-head"><HorseAvatar h={h} size={40} /><span className="title">{h.name}</span>{h.allergies && <span className="feed-alert small">Allergies: {h.allergies}</span>}</div>
+            <div className="health-grid">
+              <HealthCell label="Vaccinations" state={x.vaccines} date={x.vaccinesDue} />
+              <HealthCell label="Coggins" state={x.coggins} date={x.cogginsExpires} expires />
+              <HealthCell label="Farrier" state={x.farrier} date={x.nextFarrier} />
+              <HealthCell label="Dental" state={x.dental} date={x.nextDental} />
+            </div>
+          </Link>
+        ))}</div>
       )}
-      <p className="hint noprint">Changes made on a horse's profile show here right away. Finished medications drop off automatically.</p>
+      <p className="hint">“Not on file” means nothing has been recorded. A horse is never assumed to be current. Completing a Barn Care appointment updates these automatically.</p>
+    </Page>
+  );
+}
+
+/** One date for the whole barn, with exceptions for individual horses (R2-5). */
+export function VaccinationUpdate() {
+  const today = todayInBusinessTz();
+  const me = useProfile();
+  const nav = useNavigate();
+  const horses = useHorses();
+  const list = horses.sorted.filter((h) => h.status !== 'archived');
+  const [f, setF] = useState({ date: today, months: '12', details: '', provider: '' });
+  const [skip, setSkip] = useState<Record<string, boolean>>({});
+  const [own, setOwn] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const chosen = list.filter((h) => !skip[h.id]);
+  useUnsavedWarning(!busy && (!!f.details || Object.keys(skip).length > 0 || Object.keys(own).length > 0));
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setErr('');
+    if (!chosen.length) { setErr('Choose at least one horse.'); return; }
+    if (f.date > today) { setErr('The date cannot be in the future.'); return; }
+    setBusy(true);
+    try {
+      const b = writeBatch(db);
+      for (const h of chosen) {
+        const date = own[h.id] || f.date;
+        if (date > today) throw new Error(`${h.name}: the date cannot be in the future.`);
+        b.set(dref('horseRecords', `vacc-${h.id}-${date}`), {
+          horseId: h.id, kind: 'vaccination', date, title: f.details.trim() || 'Vaccinations', provider: f.provider.trim(), notes: '',
+          nextDue: addMonths(date, Number(f.months)), sharing: 'barn', updatedAt: serverTimestamp(), updatedBy: me.uid,
+        });
+      }
+      await b.commit();
+      toast(`Vaccinations recorded for ${chosen.length} horse${chosen.length === 1 ? '' : 's'}`);
+      setBusy(false);
+      nav('/horses/health', { replace: true });
+    } catch (x) { setErr((x as Error).message); setBusy(false); }
+  };
+  return (
+    <Page title="Update vaccinations" back="/horses/health">
+      <form onSubmit={save}>
+        <Card>
+          <div className="row2"><Field label="Date given" type="date" value={f.date} max={today} onChange={(e) => setF({ ...f, date: e.target.value })} required />
+            <Select label="Next due" value={f.months} onChange={(e) => setF({ ...f, months: e.target.value })} options={[{ value: '6', label: 'In 6 months' }, { value: '12', label: 'In a year' }]} /></div>
+          <Field label="Which vaccines (optional)" value={f.details} onChange={(e) => setF({ ...f, details: e.target.value })} maxLength={120} placeholder="Spring: EWT, West Nile, Rabies" />
+          <Field label="Veterinarian (optional)" value={f.provider} onChange={(e) => setF({ ...f, provider: e.target.value })} maxLength={120} />
+        </Card>
+        <Card title={`Horses (${chosen.length} of ${list.length})`}>
+          <p className="hint" style={{ marginTop: 0 }}>Uncheck a horse that was not vaccinated. Give a different date for one that was done another day.</p>
+          <ul className="list pick-list">{list.map((h) => (
+            <li key={h.id}><label className="check grow" style={{ minHeight: 0 }}><input type="checkbox" checked={!skip[h.id]} onChange={(e) => setSkip({ ...skip, [h.id]: !e.target.checked })} aria-label={h.name} /><span className="title">{h.name}</span></label>
+              {!skip[h.id] && <input type="date" className="date-small" aria-label={`Different date for ${h.name}`} value={own[h.id] ?? ''} max={today} onChange={(e) => setOwn({ ...own, [h.id]: e.target.value })} />}</li>
+          ))}</ul>
+        </Card>
+        {err && <p className="notice" role="alert">{err}</p>}
+        <button className="btn btn-primary btn-block" disabled={busy}>Save for {chosen.length} horse{chosen.length === 1 ? '' : 's'}</button>
+      </form>
     </Page>
   );
 }
@@ -127,7 +277,8 @@ export function HorseProfile() {
   const { on } = useModules();
   const today = todayInBusinessTz();
   const horse = useDocData<Horse>(`horses/${id}`);
-  const [tab, setTab] = useState<'overview' | 'health' | 'rides' | 'media'>(() => (sessionStorage.getItem(`horseTab:${id}`) as 'overview') ?? 'overview');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<'overview' | 'health' | 'rides' | 'media'>(() => (params.get('tab') as 'health' | null) ?? (sessionStorage.getItem(`horseTab:${id}`) as 'overview') ?? 'overview');
   useEffect(() => { sessionStorage.setItem(`horseTab:${id}`, tab); }, [id, tab]);
   if (horse.loading) return <Page title="Horse" back="/horses"><Empty>Loading…</Empty></Page>;
   if (!horse.data) return <Page title="Horse" back="/horses"><Empty>{horse.error ?? 'This horse could not be found.'}</Empty></Page>;
@@ -240,14 +391,7 @@ function Overview({ id, h, editable, boarding }: { id: string; h: Row<Horse>; ed
         <div className="row2"><Field label="Stall" value={v.stall} onChange={(e) => set('stall', e.target.value)} maxLength={20} placeholder="4" /><Field label="Turnout" value={v.turnout} onChange={(e) => set('turnout', e.target.value)} maxLength={60} placeholder="Front pasture, days" /></div>
         <TextArea label="Turnout notes" value={v.turnoutNotes} onChange={(e) => set('turnoutNotes', e.target.value)} maxLength={500} placeholder="Goes out with Maple. Fly mask in summer." />
       </>} toPatch={(v) => ({ stall: v.stall.trim(), turnout: v.turnout.trim(), turnoutNotes: v.turnoutNotes.trim() })} />}
-      {edit === 'feed' && <PatchSheet title="Feeding" id={id} onClose={() => setEdit(null)} initial={{ am: f.am ?? '', midday: f.midday ?? '', pm: f.pm ?? '', hay: f.hay ?? '', supplements: f.supplements ?? '', notes: f.notes ?? '' }} render={(v, set) => <>
-        <Field label="Morning" value={v.am} onChange={(e) => set('am', e.target.value)} maxLength={200} placeholder="2 qt senior feed" />
-        <Field label="Midday" value={v.midday} onChange={(e) => set('midday', e.target.value)} maxLength={200} />
-        <Field label="Evening" value={v.pm} onChange={(e) => set('pm', e.target.value)} maxLength={200} />
-        <Field label="Hay" value={v.hay} onChange={(e) => set('hay', e.target.value)} maxLength={200} placeholder="2 flakes, soaked" />
-        <Field label="Supplements" value={v.supplements} onChange={(e) => set('supplements', e.target.value)} maxLength={200} />
-        <TextArea label="Important notes" value={v.notes} onChange={(e) => set('notes', e.target.value)} maxLength={500} placeholder="No alfalfa." />
-      </>} toPatch={(v) => ({ feeding: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.trim()])) })} />}
+      {edit === 'feed' && <FeedingSheet id={id} h={h} onClose={() => setEdit(null)} />}
       {edit === 'team' && <PatchSheet title="Care team" id={id} onClose={() => setEdit(null)} initial={{ vetName: h.vet?.name ?? '', vetPhone: h.vet?.phone ?? '', farrierName: h.farrier?.name ?? '', farrierPhone: h.farrier?.phone ?? '', emergencyNotes: h.emergencyNotes ?? '' }} render={(v, set) => <>
         <div className="row2"><Field label="Veterinarian" value={v.vetName} onChange={(e) => set('vetName', e.target.value)} maxLength={80} /><Field label="Vet phone" type="tel" value={v.vetPhone} onChange={(e) => set('vetPhone', e.target.value)} maxLength={40} /></div>
         <div className="row2"><Field label="Farrier" value={v.farrierName} onChange={(e) => set('farrierName', e.target.value)} maxLength={80} /><Field label="Farrier phone" type="tel" value={v.farrierPhone} onChange={(e) => set('farrierPhone', e.target.value)} maxLength={40} /></div>
@@ -276,6 +420,20 @@ function PatchSheet<V extends Record<string, string>>({ title, id, initial, rend
       {err && <p className="notice">{err}</p>}
     </FormSheet>
   );
+}
+
+/** The one feeding editor, used on the profile and on the feed chart: both show the same record. */
+function FeedingSheet({ id, h, onClose }: { id: string; h: Horse; onClose: () => void }) {
+  const f = h.feeding ?? {};
+  return <PatchSheet title={`Feeding for ${h.name}`} id={id} onClose={onClose} initial={{ am: f.am ?? '', midday: f.midday ?? '', pm: f.pm ?? '', hay: f.hay ?? '', supplements: f.supplements ?? '', notes: f.notes ?? '' }} render={(v, set) => <>
+    <Field label="Morning" value={v.am} onChange={(e) => set('am', e.target.value)} maxLength={200} placeholder="2 qt senior feed" />
+    <Field label="Midday" value={v.midday} onChange={(e) => set('midday', e.target.value)} maxLength={200} />
+    <Field label="Evening" value={v.pm} onChange={(e) => set('pm', e.target.value)} maxLength={200} />
+    <Field label="Hay" value={v.hay} onChange={(e) => set('hay', e.target.value)} maxLength={200} placeholder="2 flakes, soaked" />
+    <Field label="Supplements" value={v.supplements} onChange={(e) => set('supplements', e.target.value)} maxLength={200} />
+    <TextArea label="Special instructions" value={v.notes} onChange={(e) => set('notes', e.target.value)} maxLength={500} placeholder="No alfalfa. Soak hay." />
+    <p className="hint">Medications and allergies are on the horse's profile and show on the chart automatically.</p>
+  </>} toPatch={(v) => ({ feeding: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.trim()])) })} />;
 }
 
 function MedsSheet({ id, meds, onClose }: { id: string; meds: NonNullable<Horse['medications']>; onClose: () => void }) {
@@ -345,7 +503,11 @@ function Health({ id, h, careOn }: { id: string; h: Row<Horse>; careOn: boolean 
   // Latest record per vaccine shows its status; older ones stay in history.
   const latestVacc = vacc.filter((r, i) => vacc.findIndex((x) => x.kind === r.kind && (r.kind === 'coggins' || x.title.toLowerCase() === r.title.toLowerCase())) === i);
   const history = sorted.filter((r) => r.kind !== 'vaccination' && r.kind !== 'coggins');
-  const visitLines = visits.data.flatMap((v) => (v.lines ?? []).filter((l) => l.horseId === id).map((l) => ({ v, l })));
+  // A completed Barn Care appointment writes a history record; show the visit line only when it has not.
+  const fromCare = new Set(records.data.map((r) => (r as HorseRecord & { careVisitId?: string }).careVisitId).filter(Boolean));
+  const visitLines = visits.data.flatMap((v) => (v.lines ?? []).filter((l) => l.horseId === id && l.seen !== false && !fromCare.has(v.id)).map((l) => ({ v, l })));
+  const planned: PlannedCare[] = visits.data.filter((v) => v.status === 'planned' && !v.completedOn).map((v) => ({ horseIds: v.lines.map((l) => l.horseId), kind: careKindOf(v), date: v.date }));
+  const glance = horseHealth(id, records.data, today, planned);
   type Entry = { date: string; title: string; sub: string; kind: string; rec?: Row<HorseRecord>; visitId?: string };
   const entries: Entry[] = [
     ...history.map((r) => ({ date: r.date, title: r.title, sub: [RECORD_LABELS[r.kind], r.provider].filter(Boolean).join(' · '), kind: r.kind, rec: r })),
@@ -354,10 +516,20 @@ function Health({ id, h, careOn }: { id: string; h: Row<Horse>; careOn: boolean 
   return (
     <div className="two-col">
       <div>
+        <Card title="At a glance" className="health-glance">
+          <div className="health-grid" data-testid="health-glance">
+            <HealthCell label="Vaccinations" state={glance.vaccines} date={glance.vaccinesDue} />
+            <HealthCell label="Coggins" state={glance.coggins} date={glance.cogginsExpires} expires />
+            <HealthCell label="Farrier" state={glance.farrier} date={glance.nextFarrier} />
+            <HealthCell label="Dental" state={glance.dental} date={glance.nextDental} />
+          </div>
+          {(h.allergies || (h.medications ?? []).some((m) => !m.until || m.until >= today)) && <div className="feed-alert small" style={{ marginTop: 8 }}>{[h.allergies ? `Allergies: ${h.allergies}` : '', (h.medications ?? []).filter((m) => !m.until || m.until >= today).map((m) => m.name).join(', ') ? `Medications: ${(h.medications ?? []).filter((m) => !m.until || m.until >= today).map((m) => m.name).join(', ')}` : ''].filter(Boolean).join(' · ')}</div>}
+          {glance.coggins === 'unknown' && <p className="hint">No Coggins on file. Add one so you are reminded before it expires.</p>}
+        </Card>
         {reminders.length > 0 && <Card title="Coming due" className="attention"><ul className="list">{reminders.map((r) => (
           <li key={r.recordId}><div className="grow"><div className="title">{r.title}</div><div className="sub">{dueText(r.nextDue, today)} · {formatDay(r.nextDue, 'long')}</div></div><Badge tone={r.state === 'overdue' ? 'bad' : 'warn'}>{r.state === 'overdue' ? 'Overdue' : 'Soon'}</Badge></li>
         ))}</ul></Card>}
-        <Card title="Vaccinations & Coggins" action={<div className="actions" style={{ margin: 0 }}><button className="btn btn-quiet btn-sm" onClick={() => setAdding('coggins')}>+ Coggins</button><button className="btn btn-quiet btn-sm" onClick={() => setAdding('vaccination')}>+ Vaccine</button></div>}>
+        <Card title="Vaccination & Coggins details" action={<div className="actions" style={{ margin: 0 }}><button className="btn btn-quiet btn-sm" onClick={() => setAdding('coggins')}>+ Coggins</button><button className="btn btn-quiet btn-sm" onClick={() => setAdding('vaccination')}>+ Vaccine</button></div>}>
           {latestVacc.length === 0 ? <Empty>No vaccinations or Coggins recorded yet.</Empty> : <ul className="list">{latestVacc.map((r) => {
             const st = r.nextDue ? dueState(r.nextDue, today) : 'ok';
             return <li key={r.id}><button className="rowlink linkish-row" onClick={() => setEditing(r)}><span className="grow"><span className="title">{r.kind === 'coggins' ? 'Coggins test' : r.title}</span><br /><span className="sub">Given {formatDay(r.date)}{r.nextDue ? ` · ${r.kind === 'coggins' ? 'expires' : 'due'} ${formatDay(r.nextDue)}` : ''}{r.sample ? ' · sample' : ''}</span></span>
@@ -370,7 +542,7 @@ function Health({ id, h, careOn }: { id: string; h: Row<Horse>; careOn: boolean 
           {entries.length === 0 ? <Empty>No history yet.</Empty> : <ul className="list timeline">{entries.map((e, i) => (
             <li key={i}>{e.rec ? <button className="rowlink linkish-row" onClick={() => setEditing(e.rec!)}><EntryBody e={e} /></button> : <Link className="rowlink" to={`/care/${e.visitId}`}><EntryBody e={e} /></Link>}</li>
           ))}</ul>}
-          {careOn && <p className="hint">Visits you bill through Barn Care appear here automatically.</p>}
+          {careOn && <p className="hint">Barn Care appointments add to this history when you mark them done.</p>}
         </Card>
       </div>
       {(adding || editing) && <RecordSheet horseId={id} horseName={h.name} kind={editing?.kind ?? adding!} existing={editing} onClose={() => { setAdding(null); setEditing(null); }} />}
