@@ -195,22 +195,54 @@ https://console.firebase.google.com → **sce-demo-2026** → **Firestore Databa
 4. Optional: Chrome menu → **Add to Home screen** to install it like an app.
 5. Tell Claude: signed in yes/no, sample data yes/no, and anything that looked wrong (a screenshot is fine; sample data contains no real information).
 
-## Assignment 4: One-tap demo housekeeping (optional, about 10 min)
+## Assignment 4: One-tap demo housekeeping (about 5 min)
 
-The shareable demo link already works without this: https://sce-demo-2026.web.app → **Explore the demo**.
+- ✅ **Demo environment marker** fixed by Katie (Dec 13): `settings/environment` with `kind: demo`. Claude verified it from outside.
+- ✅ **Anonymous sign-in** switched on in the demo project only (Dec 13). Claude verified a visitor sign-in works.
 
-1. **Optional: switch on Anonymous sign-in in the DEMO project only.** Firebase console → project `sce-demo-2026` → Authentication → Sign-in method → Add new provider → **Anonymous** → Enable → Save.
-   - Visitors then show up as anonymous users instead of throwaway `v-…@visitor.invalid` accounts. Nothing else changes.
-   - Do **not** do this in `sce-platform` or `southern-crown-equestrian`.
-2. **Daily demo cleanup: one-time access step (about 5 min).** The cleanup itself is automatic and already scheduled. It needs a demo-only key-less identity, which only the project owner can create:
-   - Open Google Cloud Shell signed in as the custodian account.
-   - Run:
-     ```
-     git clone https://github.com/operationsandersonkw/southern-crown-platform.git && bash southern-crown-platform/deploy/setup-janitor.sh
-     ```
-     (Cloud Shell may ask you to sign in to GitHub because the repository is private.)
-   - That's all. The next daily run (3:17 am Eastern) starts cleaning. To see it immediately: GitHub → Actions → **Demo cleanup** → Run workflow. Dry run is ticked by default, so it only reports what it would delete.
-   - What it deletes: visitor demos and throwaway visitor sign-ins **unused for 7 days**. Never invited users, never the shared demo records. See D55.
+**Daily demo cleanup: one-time access step.** The cleanup is automatic and already scheduled; it needs a
+demo-only keyless identity that only the project owner can create. In **Google Cloud Shell**, signed in as
+the custodian account with `sce-demo-2026` selected, paste this whole block. It needs no copy of the
+repository; it is the same as `deploy/setup-janitor.sh`, and it stops without changing anything if the
+project is not the demo.
+
+```bash
+bash <<'SCE'
+set -euo pipefail
+PROJECT=sce-demo-2026
+REPO="operationsandersonkw/southern-crown-platform"
+[ "$(gcloud config get-value project 2>/dev/null)" = "$PROJECT" ] || gcloud config set project "$PROJECT" >/dev/null
+[ "$(gcloud config get-value project 2>/dev/null)" = "$PROJECT" ] || { echo "Stopped: the selected project is not $PROJECT."; exit 1; }
+NUM=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
+[ "$NUM" = "305091155527" ] || { echo "Stopped: unexpected project number $NUM."; exit 1; }
+gcloud iam workload-identity-pools describe github --location=global --format='value(name)' >/dev/null \
+  || { echo "Stopped: the GitHub sign-in pool is missing in $PROJECT (Assignment 2, Part B)."; exit 1; }
+# Free APIs the keyless sign-in and the cleanup use (no-ops if already on).
+gcloud services enable iamcredentials.googleapis.com sts.googleapis.com identitytoolkit.googleapis.com firestore.googleapis.com
+SA="demo-janitor@$PROJECT.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create demo-janitor --display-name="Demo cleanup (visitor sandboxes only)"
+for ROLE in roles/datastore.user roles/firebaseauth.admin roles/serviceusage.serviceUsageConsumer; do
+  gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" --role="$ROLE" --condition=None >/dev/null
+done
+gcloud iam service-accounts add-iam-policy-binding "$SA" --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$NUM/locations/global/workloadIdentityPools/github/attribute.repository/$REPO" >/dev/null
+KEYS=$(gcloud iam service-accounts keys list --iam-account="$SA" --managed-by=user --format='value(name)')
+[ -z "$KEYS" ] || { echo "WARNING: user-managed keys exist on $SA - delete them"; exit 1; }
+echo "Roles held by demo-janitor in $PROJECT:"
+gcloud projects get-iam-policy "$PROJECT" --flatten='bindings[].members' --filter="bindings.members:serviceAccount:$SA" --format='value(bindings.role)'
+# Optional tidy-up: remove the misspelled marker document if it is still there (harmless if absent).
+curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  "https://firestore.googleapis.com/v1/projects/$PROJECT/databases/(default)/documents/settings/envrionment" || true
+echo "Done. No keys exist. Tell Claude; it will run a dry run of the cleanup from GitHub."
+SCE
+```
+
+Then tell Claude. Claude runs a **dry run** from GitHub (it only reports what it would delete) before the
+first real daily run (3:17 am Eastern).
+- What it deletes: visitor demos and throwaway visitor sign-ins **unused for 7 days**. Never invited users,
+  never the shared demo records, never anything outside the demo project. See D55.
+- Cost: none. It uses free GitHub minutes and the demo project's free Firebase allowance.
 
 ## Assignment 5: Storage test setup, demo project only (about 15 min, console)
 Approved Dec 13 (D60). This touches **only `sce-demo-2026`**. Nothing is enabled in the business or
