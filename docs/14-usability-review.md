@@ -141,122 +141,122 @@ Added alongside the original review; nothing above was removed. "Test" names the
 ## R2-1. App updates and caching (priority)
 | ID | Requirement | Status | Test |
 |---|---|---|---|
-| R2-1.1 | Returning users reliably receive the latest deployed version | ⬜ | e2e/upgrade.mjs step 2 (cached build → new build with no hard reload); CI |
-| R2-1.2 | Detect when a new version is available | ⬜ | upgrade.mjs step 3a (notice shown) |
-| R2-1.3 | Refresh safely without losing unsaved changes or interrupting financial workflows | ⬜ | upgrade.mjs step 3a/3b (waits while a form is open; Refresh switches) |
-| R2-1.4 | Works in the browser and the installed app | ⬜ | Same service worker in both; periodic + foreground checks |
-| R2-1.5 | Test upgrading from a previously cached version | ⬜ | upgrade.mjs in CI |
-| R2-1.6 | Build version in Account & Security | ⬜ | smoke: Account shows version |
+| R2-1.1 | Returning users reliably receive the latest deployed version | ✅ | e2e/upgrade.mjs step 2 in CI; live: deep pages and sw.js served no-cache |
+| R2-1.2 | Detect when a new version is available | ✅ | upgrade.mjs step 3a (notice shown) |
+| R2-1.3 | Refresh safely without losing unsaved changes or interrupting financial workflows | ✅ | upgrade.mjs step 3a/3b (waits while a form is open; Refresh switches) |
+| R2-1.4 | Works in the browser and the installed app | ✅ | Same service worker in both; periodic + foreground checks |
+| R2-1.5 | Test upgrading from a previously cached version | ✅ | upgrade.mjs in CI |
+| R2-1.6 | Build version in Account & Security | ✅ | Settings › Account & security shows Version and "Check for updates" |
 
 ## R2-2. Navigation and visual polish
 | ID | Requirement | Status | Test |
 |---|---|---|---|
-| R2-2.1 | Replace the horse navigation icon with a refined horse-head line icon | ⬜ | Screenshot review |
-| R2-2.2 | Rename Money to Finances throughout | ⬜ | smoke uses "Finances" |
-| R2-2.3 | Rename "Farrier, vet & dental" to Barn Care | ⬜ | smoke |
-| R2-2.4 | Horses in the mobile bottom navigation | ⬜ | smoke + live test |
-| R2-2.5 | Fewer Today quick actions; most used first, rest one tap away | ⬜ | smoke |
-| R2-2.6 | Keep the black, gold and ivory branding | ⬜ | Screenshot review |
-| R2-2.7 | Floating controls never overlap page content | ⬜ | smoke: last control tappable at phone and desktop sizes |
-| R2-2.8 | Review phone and desktop layouts for clipping, spacing, extra taps | ⬜ | Screenshot review |
+| R2-2.1 | Replace the horse navigation icon with a refined horse-head line icon | ✅ | Horse-head line icon in the tab bar and side nav |
+| R2-2.2 | Rename Money to Finances throughout | ✅ | smoke uses "Finances" |
+| R2-2.3 | Rename "Farrier, vet & dental" to Barn Care | ✅ | smoke |
+| R2-2.4 | Horses in the mobile bottom navigation | ✅ | smoke + live test |
+| R2-2.5 | Fewer Today quick actions; most used first, rest one tap away | ✅ | 4 main actions + "More actions" |
+| R2-2.6 | Keep the black, gold and ivory branding | ✅ | Screenshot review |
+| R2-2.7 | Floating controls never overlap page content | ✅ | Save bar only while editing; update notice sits above the tab bar; smoke taps the last setting |
+| R2-2.8 | Review phone and desktop layouts for clipping, spacing, extra taps | ✅ | Phone (412px) and desktop (1280px) screenshots in every e2e run |
 
 ## R2-3. Financial consistency (priority)
 | ID | Requirement | Status | Test |
 |---|---|---|---|
-| R2-3.1 | One authoritative definition per money figure across Today, Finances, client pages, reports, exports | ⬜ | unit: metrics module; smoke: same amount on Today, Finances, client |
-| R2-3.2 | Distinguish unbilled charges, draft invoices, finalized outstanding, payments received, client credits | ⬜ | unit + smoke |
-| R2-3.3 | Drafts never presented as finalized receivables | ⬜ | unit regression |
-| R2-3.4 | Upcoming / unbilled shown separately with an accurate label | ⬜ | smoke |
-| R2-3.5 | Regression tests: same metric, same amount everywhere | ⬜ | unit + smoke |
-| R2-3.6 | No change to historical records or safeguards | ⬜ | rules + engine suites unchanged and passing |
+| R2-3.1 | One authoritative definition per money figure across Today, Finances, client pages, reports, exports | ✅ | moneyPosition() in @sce/domain used by Today, Finances, client pages, client list |
+| R2-3.2 | Distinguish unbilled charges, draft invoices, finalized outstanding, payments received, client credits | ✅ | unit + smoke |
+| R2-3.3 | Drafts never presented as finalized receivables | ✅ | engine invariant: unbilled + draft + unpaid − credit = ledger balance (every scenario) |
+| R2-3.4 | Upcoming / unbilled shown separately with an accurate label | ✅ | "Not invoiced yet" with draft count, separate from "Unpaid invoices" |
+| R2-3.5 | Regression tests: same metric, same amount everywhere | ✅ | smoke: $1,555.00 on Today and Finances; $730.00 on the client page; live test checks Finances |
+| R2-3.6 | No change to historical records or safeguards | ✅ | rules + engine suites unchanged and passing |
 
 ## R2-4. Barn Care (major workflow revision)
 | ID | Requirement | Status | Test |
 |---|---|---|---|
-| R2-4.1 | Central Barn Care under Horses | ⬜ | smoke |
-| R2-4.2 | One group appointment: type (farrier, routine vet, vaccinations, dental, Coggins, other), all or some horses, date, provider, shared notes | ⬜ | smoke |
-| R2-4.3 | Recurring interval or next appointment date | ⬜ | smoke |
-| R2-4.4 | Upcoming appointments on Today | ⬜ | smoke |
-| R2-4.5 | Complete once; exclude horses not seen; individual notes/costs | ⬜ | smoke |
-| R2-4.6 | Completing updates each horse's care history | ⬜ | smoke: horse Health shows the visit |
-| R2-4.7 | Individual appointments (injury, lost shoe, new horse) | ⬜ | smoke |
-| R2-4.8 | Keep farrier advance billing and actual-cost adjustment | ⬜ | existing care e2e |
-| R2-4.9 | Shared or per-horse costs; review step before client charges | ⬜ | smoke |
-| R2-4.10 | Never duplicate charges on complete/edit; no charge without confirmed billing info | ⬜ | engine unit + rules |
+| R2-4.1 | Central Barn Care under Horses | ✅ | Horses › Barn Care |
+| R2-4.2 | One group appointment: type (farrier, routine vet, vaccinations, dental, Coggins, other), all or some horses, date, provider, shared notes | ✅ | smoke: farrier for all horses; vaccinations for all horses |
+| R2-4.3 | Recurring interval or next appointment date | ✅ | Repeats every N weeks; "Mark as done" schedules the next one |
+| R2-4.4 | Upcoming appointments on Today | ✅ | smoke + live: Barn Care card on Today |
+| R2-4.5 | Complete once; exclude horses not seen; individual notes/costs | ✅ | smoke: one horse unchecked, notes and amounts per horse |
+| R2-4.6 | Completing updates each horse's care history | ✅ | smoke: horse Health shows the appointment and next farrier date |
+| R2-4.7 | Individual appointments (injury, lost shoe, new horse) | ✅ | Same form with one horse |
+| R2-4.8 | Keep farrier advance billing and actual-cost adjustment | ✅ | smoke: bill in advance $150 → actual $165 adjusted |
+| R2-4.9 | Shared or per-horse costs; review step before client charges | ✅ | Same per horse / split a total / each horse; review sheet before billing |
+| R2-4.10 | Never duplicate charges on complete/edit; no charge without confirmed billing info | ✅ | engine + rules: deterministic charge ids; unseen horses never billed; advance charge taken back |
 
 ## R2-5. Simplified horse health
 | ID | Requirement | Status | Test |
 |---|---|---|---|
-| R2-5.1 | Simple health view: vaccinations due, Coggins expires, next farrier, next dental, alerts | ⬜ | smoke |
-| R2-5.2 | One general vaccination due date; vaccine details optional | ⬜ | smoke |
-| R2-5.3 | Set vaccination due dates for many horses together; individual exceptions | ⬜ | smoke (bulk update) |
-| R2-5.4 | Obvious Coggins expiration tracker; current / due soon / overdue / unknown; never assume current | ⬜ | unit + smoke |
+| R2-5.1 | Simple health view: vaccinations due, Coggins expires, next farrier, next dental, alerts | ✅ | Health tab "At a glance" + Health overview |
+| R2-5.2 | One general vaccination due date; vaccine details optional | ✅ | unit: earliest due of each vaccine's latest record |
+| R2-5.3 | Set vaccination due dates for many horses together; individual exceptions | ✅ | smoke: /horses/vaccinations with Maple unchecked |
+| R2-5.4 | Obvious Coggins expiration tracker; current / due soon / overdue / unknown; never assume current | ✅ | unit + smoke: "Not on file" for a horse with no Coggins |
 | R2-5.5 | Coggins certificate attachment once storage exists | 📐 | Waits for storage (Assignment 5) |
-| R2-5.6 | Care history generated from completed Barn Care | ⬜ | smoke |
-| R2-5.7 | Keep detailed records as optional | ⬜ | existing records still shown |
-| R2-5.8 | Barn-wide health overview | ⬜ | smoke |
-| R2-5.9 | Reminders on Today automatically | ⬜ | smoke |
+| R2-5.6 | Care history generated from completed Barn Care | ✅ | Completing an appointment writes each horse's history |
+| R2-5.7 | Keep detailed records as optional | ✅ | existing records still shown |
+| R2-5.8 | Barn-wide health overview | ✅ | smoke: /horses/health |
+| R2-5.9 | Reminders on Today automatically | ✅ | Today: coming due + "no Coggins on file" |
 
 ## R2-6. Feed chart
 | ID | Requirement | Status | Test |
 |---|---|---|---|
-| R2-6.1 | Demo populated with realistic feeding information | ⬜ | smoke: every sample horse has feeding |
-| R2-6.2 | Tap a horse on the chart to edit feeding; return to the chart after saving | ⬜ | smoke |
-| R2-6.3 | Stacked horse cards on phones; compact table when printed | ⬜ | screenshots |
-| R2-6.4 | Allergies, medications, special instructions clearly shown | ⬜ | smoke |
-| R2-6.5 | Finished medications drop off | ⬜ | unit |
-| R2-6.6 | Fewer competing Edit buttons, clear purpose | ⬜ | screenshot review |
-| R2-6.7 | Profile and chart share the same records | ⬜ | smoke |
+| R2-6.1 | Demo populated with realistic feeding information | ✅ | All four sample horses have full feeding |
+| R2-6.2 | Tap a horse on the chart to edit feeding; return to the chart after saving | ✅ | smoke: tap Juniper, save, still on the chart |
+| R2-6.3 | Stacked horse cards on phones; compact table when printed | ✅ | Cards under 760px; compact table on wide screens and print |
+| R2-6.4 | Allergies, medications, special instructions clearly shown | ✅ | smoke |
+| R2-6.5 | Finished medications drop off | ✅ | unit |
+| R2-6.6 | Fewer competing Edit buttons, clear purpose | ✅ | One tap target per horse; one Edit on the profile |
+| R2-6.7 | Profile and chart share the same records | ✅ | Same feeding editor on both |
 
 ## R2-7. Lesson scheduling
 | ID | Requirement | Status | Test |
 |---|---|---|---|
-| R2-7.1 | Detect exact duplicates before saving, including from series | ⬜ | smoke + unit |
-| R2-7.2 | Warn about trainer, horse or rider overlaps | ⬜ | smoke |
-| R2-7.3 | Allow group lessons and intentional exceptions | ⬜ | smoke ("Schedule anyway") |
-| R2-7.4 | Add Lesson shows type, price, trainer, horse and rider, repeat | ⬜ | smoke + live test with several trainers and types |
-| R2-7.5 | Investigate why Penelope did not see the trainer and type pickers | ⬜ | Finding recorded below |
+| R2-7.1 | Detect exact duplicates before saving, including from series | ✅ | unit (9 cases incl. a series twice) + smoke |
+| R2-7.2 | Warn about trainer, horse or rider overlaps | ✅ | unit |
+| R2-7.3 | Allow group lessons and intentional exceptions | ✅ | "Schedule anyway" / "Schedule it anyway" |
+| R2-7.4 | Add Lesson shows type, price, trainer, horse and rider, repeat | ✅ | smoke + live test (2 trainers, several types) |
+| R2-7.5 | Investigate why Penelope did not see the trainer and type pickers | ✅ | Finding below |
 
 ## R2-8. Settings and saving
 | ID | Requirement | Status | Test |
 |---|---|---|---|
-| R2-8.1 | One explicit Save pattern on every Settings page | ⬜ | smoke |
-| R2-8.2 | Save shown only when changes are pending; confirmation after saving | ⬜ | smoke |
-| R2-8.3 | Keep Undo and unsaved warnings | ⬜ | smoke |
-| R2-8.4 | No permanent disabled "All changes saved" bar over content | ⬜ | smoke |
-| R2-8.5 | Last setting on every page visible and tappable at several sizes | ⬜ | smoke at phone and desktop sizes |
-| R2-8.6 | Keep boarding examples and partial-month explanations | ⬜ | smoke |
+| R2-8.1 | One explicit Save pattern on every Settings page | ✅ | smoke |
+| R2-8.2 | Save shown only when changes are pending; confirmation after saving | ✅ | smoke |
+| R2-8.3 | Keep Undo and unsaved warnings | ✅ | smoke |
+| R2-8.4 | No permanent disabled "All changes saved" bar over content | ✅ | smoke |
+| R2-8.5 | Last setting on every page visible and tappable at several sizes | ✅ | smoke at phone and desktop sizes |
+| R2-8.6 | Keep boarding examples and partial-month explanations | ✅ | smoke |
 
 ## R2-9. Services & Pricing
 | ID | Requirement | Status | Test |
 |---|---|---|---|
-| R2-9.1 | Rename to Services & Pricing | ⬜ | smoke |
-| R2-9.2 | Organized as Lessons & packages, Boarding & training, Additional services; no module toggles up front | ⬜ | smoke |
-| R2-9.3 | Rates shown clearly; editing and adding straightforward | ⬜ | smoke |
-| R2-9.4 | Turn services on/off without losing history | ⬜ | smoke + existing balances check |
-| R2-9.5 | Rename going forward; past invoices keep their wording and prices | ⬜ | smoke |
-| R2-9.6 | Website visibility managed in Website Studio (contextual link only) | ⬜ | smoke |
-| R2-9.7 | Remove every internal development note ("Proposal for Esther to review", "Christmas stretch goal", roadmap labels) | ⬜ | smoke text scan |
-| R2-9.8 | Unconfirmed prices shown as business setup choices | ⬜ | smoke |
+| R2-9.1 | Rename to Services & Pricing | ✅ | smoke |
+| R2-9.2 | Organized as Lessons & packages, Boarding & training, Additional services; no module toggles up front | ✅ | smoke |
+| R2-9.3 | Rates shown clearly; editing and adding straightforward | ✅ | smoke |
+| R2-9.4 | Turn services on/off without losing history | ✅ | smoke + existing balances check |
+| R2-9.5 | Rename going forward; past invoices keep their wording and prices | ✅ | smoke: package renamed, history keeps old wording |
+| R2-9.6 | Website visibility managed in Website Studio (contextual link only) | ✅ | smoke |
+| R2-9.7 | Remove every internal development note ("Proposal for Esther to review", "Christmas stretch goal", roadmap labels) | ✅ | smoke text scan |
+| R2-9.8 | Unconfirmed prices shown as business setup choices | ✅ | "Suggested price" badge |
 
 ## R2-10. Invoices and payments
 | ID | Requirement | Status | Test |
 |---|---|---|---|
-| R2-10.1 | Edit draft lines; add a charge; remove a charge from a draft without deleting it; review totals | ⬜ | smoke |
-| R2-10.2 | All changes through the financial engine; finalized invoices immutable | ⬜ | engine unit + rules |
-| R2-10.3 | "Paid in full": exact balance prefilled; method and date confirmed; no duplicates | ⬜ | smoke |
-| R2-10.4 | "Mark as sent" with a date; sharing a PDF does not imply sent | ⬜ | smoke |
-| R2-10.5 | Distinguish finalized-not-sent, sent, paid | ⬜ | smoke |
-| R2-10.6 | Fix "CASHCash received (cash)" | ⬜ | smoke |
-| R2-10.7 | Fix "Client owes -$60.00" (credit shown as credit) | ⬜ | unit + smoke |
-| R2-10.8 | Explain "Nothing waiting to be invoiced" next to draft invoices | ⬜ | smoke |
+| R2-10.1 | Edit draft lines; add a charge; remove a charge from a draft without deleting it; review totals | ✅ | smoke: add $15 charge, change to $20, take off, add back |
+| R2-10.2 | All changes through the financial engine; finalized invoices immutable | ✅ | engine unit + rules tests |
+| R2-10.3 | "Paid in full": exact balance prefilled; method and date confirmed; no duplicates | ✅ | smoke + unit: a second identical payment is refused |
+| R2-10.4 | "Mark as sent" with a date; sharing a PDF does not imply sent | ✅ | smoke: download does not mark sent; Mark as sent with a date |
+| R2-10.5 | Distinguish finalized-not-sent, sent, paid | ✅ | Badges: Finalized, not sent / Sent / Partly paid / Paid |
+| R2-10.6 | Fix "CASHCash received (cash)" | ✅ | smoke |
+| R2-10.7 | Fix "Client owes -$60.00" (credit shown as credit) | ✅ | unit + smoke |
+| R2-10.8 | Explain "Nothing waiting to be invoiced" next to draft invoices | ✅ | Ready to invoice explains waiting drafts |
 
 ## R2-11. Testing and acceptance
 | ID | Requirement | Status | Test |
 |---|---|---|---|
-| R2-11.1 | Status and acceptance test for every finding in both reviews | 🟨 | This document |
-| R2-11.2 | Test workflows on the deployed demo | ⬜ | deploy/live-e2e.mjs |
-| R2-11.3 | Intermittent Android demo setup: keep investigating; not resolved on one run | 🟨 | Single-flight fix deployed; live test repeated each deploy |
+| R2-11.1 | Status and acceptance test for every finding in both reviews | ✅ | This document |
+| R2-11.2 | Test workflows on the deployed demo | ✅ | deploy/live-e2e.mjs on iPhone (WebKit) and Android (Chromium) |
+| R2-11.3 | Intermittent Android demo setup: keep investigating; not resolved on one run | 🟨 | Single-flight fix + step diagnostics deployed. Android live setup passed on the last two deploys (Dec 13: 4.3 s, earlier 52b2c54); never reproduced locally (6/6). Not marked resolved: keep watching each deploy |
 
 ### Finding R2-7.5: why Penelope did not see the trainer and lesson type pickers
 The Add Lesson form was built to hide choices that had only one answer: the lesson type picker
