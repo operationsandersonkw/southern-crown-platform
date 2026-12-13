@@ -176,10 +176,11 @@ try {
 
   S('invoice the package and finalize');
   await page.getByRole('link', { name: 'Create invoice' }).click();
-  await page.getByRole('button', { name: 'Invoice all' }).first().click();
+  await page.getByRole('button', { name: /^Create invoice/ }).first().click();
   await confirmPreview();
-  await page.getByRole('button', { name: /Draft · The Parker Family/ }).click();
-  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.getByRole('button', { name: /The Parker Family.*Draft, not sent yet/ }).click();
+  await page.getByText('Finalize gives the invoice its number').waitFor();
+  await page.getByRole('button', { name: 'Finalize invoice' }).click();
   await confirmPreview(/SCE-\d{4}-0001/);
   await page.getByRole('heading', { name: /SCE-\d{4}-0001/ }).waitFor();
   await page.getByText(/Remaining Lesson Credits: 2 as of/).waitFor();
@@ -187,16 +188,16 @@ try {
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download PDF' }).click()]);
   await dl.saveAs(`${SHOTS}/invoice.pdf`);
   const pdfHead = readFileSync(`${SHOTS}/invoice.pdf`).subarray(0, 5).toString();
-  if (pdfHead !== '%PDF-' || dl.suggestedFilename() !== `${await page.getByRole('heading', { level: 1 }).innerText()}.pdf`) throw new Error(`Bad invoice PDF: ${pdfHead} ${dl.suggestedFilename()}`);
+  if (pdfHead !== '%PDF-' || !/^SCE-\d{4}-0001\.pdf$/.test(dl.suggestedFilename())) throw new Error(`Bad invoice PDF: ${pdfHead} ${dl.suggestedFilename()}`);
 
   S('partial payment ($100 of $240)');
-  await page.getByRole('link', { name: 'Record payment' }).click();
+  await page.getByRole('link', { name: 'Record a payment' }).click();
   await page.getByLabel('Amount received', { exact: true }).fill('100');
   await page.getByLabel('Amount received', { exact: true }).blur();
   await page.getByRole('button', { name: 'Preview' }).click();
   await confirmPreview('$100.00');
   await page.locator('.stat').getByText('$140.00').waitFor();
-  await page.getByText('partial').waitFor();
+  await page.getByText('Partly paid').waitFor();
 
   S('statement: closing balance matches the account, PDF downloads');
   await page.getByRole('button', { name: 'Statement', exact: true }).click();

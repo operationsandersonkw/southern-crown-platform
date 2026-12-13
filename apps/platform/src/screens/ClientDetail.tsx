@@ -93,7 +93,7 @@ export function ClientDetail() {
         {invoices.data.filter((i) => i.status !== 'void').length === 0 ? <Empty>No invoices yet.</Empty> : (
           <ul className="list">{invoices.data.filter((i) => i.status !== 'void').sort((x, y) => y.issueDate.localeCompare(x.issueDate)).map((i) => {
             const st = invoiceStatus(i, today);
-            return <li key={i.id}><Link className="rowlink" to={`/money/invoice/${i.id}`}><span className="grow"><span className="title">{i.number ?? 'Draft'}</span><br /><span className="sub">{prettyDate(i.issueDate)} · due {prettyDate(i.dueDate)}</span></span><Badge tone={st === 'paid' ? 'good' : st === 'overdue' ? 'bad' : st === 'draft' ? 'neutral' : 'warn'}>{st}</Badge> <Money c={i.totalCents} /></Link></li>;
+            return <li key={i.id}><Link className="rowlink" to={`/money/invoice/${i.id}`}><span className="grow"><span className="title">{i.number ?? 'Draft'}</span><br /><span className="sub">{prettyDate(i.issueDate)} · due {prettyDate(i.dueDate)}</span></span><Badge tone={st === 'paid' ? 'good' : st === 'overdue' ? 'bad' : st === 'draft' ? 'neutral' : 'warn'}>{({ draft: 'Draft', unpaid: 'Unpaid', partial: 'Partly paid', overdue: 'Overdue', paid: 'Paid', void: 'Voided' } as Record<string, string>)[st] ?? st}</Badge> <Money c={i.totalCents} /></Link></li>;
           })}</ul>
         )}
       </Card>

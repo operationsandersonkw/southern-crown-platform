@@ -279,3 +279,20 @@ table.feed tr:first-child th, table.feed tr:first-child td { border-top: 0; }
 .type-pick button.on { border-color: var(--sce-secondary); box-shadow: 0 0 0 1px var(--sce-secondary); background: #FBF8F1; }
 .type-pick .title { font-weight: 700; } .type-pick .sub { color: var(--sce-ink-muted); font-size: .85rem; }
 .chip-x { background: none; border: 0; color: inherit; font-size: 1.1rem; margin-left: 4px; cursor: pointer; padding: 0 2px; }
+
+/* ---------- Assignment B: money ---------- */
+.stats3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.stat-tile { text-align: left; background: var(--sce-paper); border: 1px solid var(--sce-line); border-radius: var(--sce-radius); padding: 10px; display: flex; flex-direction: column; gap: 2px; cursor: pointer; box-shadow: var(--sce-shadow); }
+.stat-tile .stat-num { font-weight: 800; font-size: 1.05rem; color: var(--sce-primary); font-variant-numeric: tabular-nums; }
+.stat-tile .sub { font-size: .75rem; color: var(--sce-ink-muted); }
+.stat-tile.bad .stat-num { color: var(--sce-danger); }
+.stat-tile .qf-label { font-size: .64rem; }
+@media (min-width: 720px) { .stat-tile .stat-num { font-size: 1.35rem; } .stat-tile .qf-label { font-size: .72rem; } }
+.inv-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.chips button.chip { font: inherit; font-size: .9rem; }
+.steps { display: flex; list-style: none; padding: 0; margin: 0 0 14px; gap: 4px; }
+.steps li { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: .75rem; color: var(--sce-ink-muted); text-align: center; position: relative; }
+.steps li span { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--sce-line); display: flex; align-items: center; justify-content: center; font-weight: 700; background: var(--sce-paper); }
+.steps li.now { color: var(--sce-primary); font-weight: 700; }
+.steps li.now span { border-color: var(--sce-primary); background: var(--sce-primary); color: var(--sce-on-primary); }
+.steps li.done span { border-color: var(--sce-success); background: var(--sce-success); color: #fff; }
