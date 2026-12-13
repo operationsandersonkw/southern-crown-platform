@@ -310,6 +310,57 @@ try {
   if (await site.getByText('Welcome to Southern Crown').count()) throw new Error('Placeholder shown in public view');
   if (await site.getByRole('button', { name: 'Experiences' }).count()) throw new Error('Disabled page in public menu');
 
+  S('website studio: announcements and testimonials');
+  await page.goto('http://127.0.0.1:5173/studio/announcements');
+  await page.getByRole('link', { name: 'Add' }).click();
+  await page.getByLabel('Title').fill('Two boarding stalls open');
+  await page.getByLabel('First day shown (optional)').fill('2026-12-20');
+  await page.getByLabel('Last day shown (optional)').fill('2026-12-01');
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+  await page.getByText('The end date is before the start date.').waitFor();
+  await page.getByLabel('First day shown (optional)').fill('');
+  await page.getByLabel('Last day shown (optional)').fill('');
+  await page.getByRole('radiogroup', { name: 'Visibility' }).getByRole('radio', { name: 'On my website' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+  await page.getByText('Saved. Still private: nothing is published.').waitFor();
+  await page.goto('http://127.0.0.1:5173/studio/announcements/new');
+  await page.getByLabel('Kind of announcement').selectOption('camps');
+  await page.getByLabel('Title').fill('Summer riding camp');
+  await page.getByLabel('First day shown (optional)').fill('2099-06-01');
+  await page.getByRole('radiogroup', { name: 'Visibility' }).getByRole('radio', { name: 'On my website' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+  await page.getByText('Saved. Still private: nothing is published.').waitFor();
+  await page.goto('http://127.0.0.1:5173/studio/announcements');
+  await page.getByRole('link', { name: /Two boarding stalls open.*On my website/s }).waitFor();
+  await page.getByRole('link', { name: /Summer riding camp.*Scheduled/s }).waitFor();
+  // Testimonial: saved without permission, then permission recorded and approved by the owner.
+  await page.goto('http://127.0.0.1:5173/studio/testimonials/new');
+  await page.getByLabel('Quote', { exact: true }).fill('Our daughter counts the days until her lesson.');
+  await page.getByLabel('How they are named on the website').fill('Parent of a young rider');
+  await page.getByRole('radiogroup', { name: 'Visibility' }).getByRole('radio', { name: 'On my website' }).click();
+  if (await page.getByLabel('I approve this quote for the website').isEnabled()) throw new Error('Approval allowed without permission');
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+  await page.getByText('Saved. Still private: nothing is published.').waitFor();
+  await page.goto('http://127.0.0.1:5173/studio/testimonials');
+  await page.getByRole('link', { name: /counts the days.*Needs permission/s }).click();
+  await page.getByLabel('The person gave written permission to publish this quote and name').check();
+  await page.getByLabel('How and when permission was given (private)').fill('Text message, Dec 2 (fictional)');
+  await page.getByLabel('I approve this quote for the website').check();
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+  await page.getByText('Saved. Ready for the website; still private until the website is published.').waitFor();
+  // Show the testimonials section on Home (privately), then preview.
+  await page.goto('http://127.0.0.1:5173/studio/page/home');
+  await page.getByRole('button', { name: /What families say/ }).click();
+  await page.getByRole('radiogroup', { name: 'Section visibility' }).getByRole('radio', { name: 'Private' }).click();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await page.getByText('Saved. Still private: nothing is published.').waitFor();
+  await page.goto('http://127.0.0.1:5173/studio/preview/home');
+  await site.getByText('Two boarding stalls open').waitFor();
+  await site.getByText('Scheduled: shows from Jun 1, 2099').waitFor();
+  await site.getByText('Our daughter counts the days until her lesson.').waitFor();
+  if (await site.getByText('Text message, Dec 2').count()) throw new Error('Private permission note shown in preview');
+  await shot('34-studio-announcements-preview');
+
   S('one-tap visitor demo: no account, isolated sandbox');
   const openVisitor = async (tag) => {
     const vctx = await browser.newContext({ ...devices['Pixel 7'] });

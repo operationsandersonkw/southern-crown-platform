@@ -295,3 +295,36 @@ describe('website drafts and publishing (T11, T12c)', () => {
     await assertFails(setDoc(doc(as(OWNER), 'publications', 'pub1'), { approvedBy: OWNER, status: 'pending' }));
   });
 });
+
+describe('website announcements and testimonials (Website Studio stage 3)', () => {
+  const ann = (uid, over = {}) => ({ type: 'openings', title: 'Two stalls open', state: 'internal', updatedBy: uid, updatedAt: serverTimestamp(), ...over });
+  const quote = (uid, over = {}) => ({ quote: 'Wonderful barn.', attribution: 'Parent of a young rider', permissionGranted: false, approvedByOwner: false, state: 'internal', updatedBy: uid, updatedAt: serverTimestamp(), ...over });
+  it('website editors can save announcements; others cannot read or write them', async () => {
+    await assertSucceeds(setDoc(doc(as(STAFF), 'siteAnnouncements', 'a1'), ann(STAFF, { startOn: '2027-03-01', endOn: '2027-03-31', cta: { label: 'Ask', href: '/contact' } })));
+    await assertFails(setDoc(doc(as(STAFFFIN), 'siteAnnouncements', 'a2'), ann(STAFFFIN)));
+    await assertFails(getDoc(doc(as(STAFFFIN), 'siteAnnouncements', 'a1')));
+    await assertFails(getDoc(doc(anon(), 'siteAnnouncements', 'a1')));
+  });
+  it('refuses malformed announcements', async () => {
+    const db = as(STAFF);
+    await assertFails(setDoc(doc(db, 'siteAnnouncements', 'a1'), ann(STAFF, { type: 'sale' })));
+    await assertFails(setDoc(doc(db, 'siteAnnouncements', 'a1'), ann(STAFF, { title: '' })));
+    await assertFails(setDoc(doc(db, 'siteAnnouncements', 'a1'), ann(STAFF, { startOn: '2027-03-05', endOn: '2027-03-01' })));
+    await assertFails(setDoc(doc(db, 'siteAnnouncements', 'a1'), ann(STAFF, { startOn: 'next week' })));
+    await assertFails(setDoc(doc(db, 'siteAnnouncements', 'a1'), ann(STAFF, { clientName: 'Grace' })));
+    await assertFails(setDoc(doc(db, 'siteAnnouncements', 'a1'), ann(OWNER)));   // must record who saved it
+  });
+  it('only the owner approves a quote, and only with permission', async () => {
+    await assertFails(setDoc(doc(as(OWNER), 'siteTestimonials', 'q1'), quote(OWNER, { approvedByOwner: true })));
+    await assertFails(setDoc(doc(as(STAFF), 'siteTestimonials', 'q1'), quote(STAFF, { permissionGranted: true, approvedByOwner: true })));
+    await assertSucceeds(setDoc(doc(as(STAFF), 'siteTestimonials', 'q1'), quote(STAFF, { permissionGranted: true, permissionNote: 'Email, March 2' })));
+    await assertSucceeds(setDoc(doc(as(OWNER), 'siteTestimonials', 'q1'), quote(OWNER, { permissionGranted: true, approvedByOwner: true, state: 'public' })));
+  });
+  it('a change by anyone but the owner must clear the approval', async () => {
+    await t.withSecurityRulesDisabled(async (c) => setDoc(doc(c.firestore(), 'siteTestimonials', 'q1'), quote(OWNER, { permissionGranted: true, approvedByOwner: true, state: 'public' })));
+    await assertFails(setDoc(doc(as(STAFF), 'siteTestimonials', 'q1'), quote(STAFF, { quote: 'Edited words.', permissionGranted: true, approvedByOwner: true, state: 'public' })));
+    await assertSucceeds(setDoc(doc(as(STAFF), 'siteTestimonials', 'q1'), quote(STAFF, { quote: 'Edited words.', permissionGranted: true, approvedByOwner: false, state: 'public' })));
+    await assertFails(deleteDoc(doc(as(STAFF), 'siteTestimonials', 'q1')));
+    await assertSucceeds(deleteDoc(doc(as(OWNER), 'siteTestimonials', 'q1')));
+  });
+});

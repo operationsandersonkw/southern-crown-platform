@@ -119,6 +119,11 @@ describe('only publishers write, and only valid shapes (T12, T12b)', () => {
     await assertFails(setDoc(doc(pub(), 'publications/pubB/pages/home'), { ...page, sectionOrder: { s0: 'bad id!' } }));
     await assertSucceeds(setDoc(doc(pub(), 'publications/pubB/sections/s1'), { type: 'cards', items: { i0: { title: 'Lessons', body: 'Beginner through advanced.', cta: { label: 'Ask', href: 'tel:7067658860' } } } }));
   });
+  it('announcement dates are accepted only as plain dates', async () => {
+    await assertSucceeds(setDoc(doc(pub(), 'publications/pubB/sections/n1'), { type: 'announcement', items: { i0: { title: 'Spring camp', startOn: '2027-04-01', endOn: '2027-04-05' } } }));
+    await assertFails(setDoc(doc(pub(), 'publications/pubB/sections/n2'), { type: 'announcement', items: { i0: { title: 'Spring camp', startOn: 'April' } } }));
+    await assertFails(setDoc(doc(pub(), 'publications/pubB/sections/n3'), { type: 'announcement', items: { i0: { title: 'Spring camp', endOn: 20270405 } } }));
+  });
   it('dangerous links are rejected', async () => {
     await assertFails(setDoc(doc(pub(), 'publications/pubB/sections/s2'), { type: 'cta', cta: { label: 'x', href: 'javascript:alert(1)' } }));
     await assertFails(setDoc(doc(pub(), 'publications/pubB/sections/s2'), { type: 'cta', cta: { label: 'x', href: 'http://insecure.example.com' } }));

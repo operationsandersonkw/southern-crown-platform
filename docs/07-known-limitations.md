@@ -45,3 +45,8 @@
 - The real Google sign-in can't be reached from the build machine, so the Drive connection itself is first exercised on Katie's phones. The live deploy test confirms the Google window opens under the demo's security policy.
 - Measurements stay on the tester's device until shared. The one test image in Firestore lives in the visitor's own demo space and is removed by the daily cleanup.
 - Staff uploads with their own Google accounts would create files they own; the ownership approach is decided before the real build (docs/15 §4).
+
+## Website Studio stage 3 (Dec 13)
+- An ended announcement stays in the published data until the next publish, but the public site hides it from its last day on (checked in the visitor's browser against the barn's date).
+- At most 8 announcements and 8 quotes appear in one section (the public site's limit); the newest announcements are chosen first.
+- Quotes typed into a Testimonials section before this change are ignored; quotes now come only from the Testimonials list.

@@ -116,8 +116,10 @@ service cloud.firestore {
     }
     function validItem(i) {
       return i is map
-        && i.keys().hasOnly(['title','body','mediaKey','priceText','cta','attribution'])
+        && i.keys().hasOnly(['title','body','mediaKey','priceText','cta','attribution','startOn','endOn'])
         && optStr(i, 'title', 120) && optStr(i, 'body', 1500)
+        && (!('startOn' in i) || (i.startOn is string && i.startOn.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('endOn' in i) || (i.endOn is string && i.endOn.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
         && optStr(i, 'priceText', 60) && optStr(i, 'attribution', 120)
         && (!('mediaKey' in i) || key(i.mediaKey))
         && (!('cta' in i) || validCta(i.cta));

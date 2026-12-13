@@ -89,3 +89,66 @@ describe('validation mirrors the website rules', () => {
     expect(w.length).toBeGreaterThan(0);
   });
 });
+
+describe('announcements and testimonials', async () => {
+  const { announcementProblems, testimonialProblems, fillSections, dateStatus, barnToday } = await import('../src/index');
+  type A = import('../src/index').SiteAnnouncement; type T = import('../src/index').SiteTestimonial;
+  const today = '2027-03-10';
+  const page: SitePage = {
+    id: 'home', title: 'Home', navLabel: 'Home', slug: 'home', order: 0, showInNav: true, state: 'public',
+    sections: [
+      { id: 'n', type: 'announcement', state: 'public', heading: 'News', items: [{ title: 'TYPED BY HAND' }] },
+      { id: 'q', type: 'testimonials', state: 'public', heading: 'Families', items: [{ body: 'UNVERIFIED QUOTE' }] },
+    ],
+  };
+  const ann: A[] = [
+    { id: '1', type: 'openings', title: 'Two stalls open', startOn: '2027-03-01', endOn: '2027-03-31', state: 'public', note: 'PRIVATE', cta: { label: 'Ask', href: '/contact' } },
+    { id: '2', type: 'camps', title: 'Spring camp', startOn: '2027-04-01', state: 'public' },
+    { id: '3', type: 'shows', title: 'Old show', endOn: '2027-03-09', state: 'public' },
+    { id: '4', type: 'custom', title: 'Draft idea', state: 'internal' },
+    { id: '5', type: 'custom', title: 'Invented', state: 'public', placeholder: true },
+  ];
+  const quotes: T[] = [
+    { id: 'a', quote: 'Wonderful barn.', attribution: 'Parent of a young rider', permissionGranted: true, approvedByOwner: true, state: 'public', permissionNote: 'Email, March 2', note: 'PRIVATE' },
+    { id: 'b', quote: 'No permission yet.', attribution: 'Boarder', permissionGranted: false, approvedByOwner: false, state: 'public' },
+    { id: 'c', quote: 'Not approved yet.', attribution: 'Rider', permissionGranted: true, approvedByOwner: false, state: 'public' },
+  ];
+  const out = project([page], new Set(), { announcements: ann, testimonials: quotes, today });
+  const json = JSON.stringify(out);
+
+  it('date status follows the barn calendar', () => {
+    expect(dateStatus(ann[0]!, today)).toBe('current');
+    expect(dateStatus(ann[1]!, today)).toBe('scheduled');
+    expect(dateStatus(ann[2]!, today)).toBe('ended');
+    expect(barnToday(new Date('2027-03-11T03:00:00Z'))).toBe('2027-03-10');   // 10 pm in Georgia
+  });
+  it('publishes current and scheduled announcements with their dates; never ended, private or placeholder ones', () => {
+    const titles = Object.values(out.sections['home-n']!.items!).map((i) => i.title);
+    expect(titles.sort()).toEqual(['Spring camp', 'Two stalls open']);
+    expect(json).toContain('"endOn":"2027-03-31"');
+    expect(json).not.toMatch(/Old show|Draft idea|Invented|TYPED BY HAND/);
+  });
+  it('publishes only quotes with permission and approval, and never private notes', () => {
+    expect(Object.values(out.sections['home-q']!.items!)).toEqual([{ body: 'Wonderful barn.', attribution: 'Parent of a young rider' }]);
+    expect(json).not.toMatch(/No permission yet|Not approved yet|UNVERIFIED QUOTE|PRIVATE|Email, March 2|previewTag/);
+  });
+  it('leaves out a section with nothing to show', () => {
+    const empty = project([page], new Set(), { announcements: [], testimonials: [], today });
+    expect(Object.values(empty.pages.home!.sectionOrder)).toEqual([]);
+  });
+  it('produces only keys the website rules accept', () => {
+    for (const s of Object.values(out.sections)) for (const it of Object.values(s.items ?? {})) for (const k of Object.keys(it)) expect(ITEM_KEYS).toContain(k);
+  });
+  it('preview shows everything not hidden, tagged with why it will not be published', () => {
+    const [p] = fillSections([page], ann, quotes, { today, preview: true });
+    const tags = p!.sections[0]!.items!.map((i) => i.previewTag ?? '');
+    expect(tags).toEqual(expect.arrayContaining(['Scheduled: shows from Apr 1, 2027', 'Ended: not shown', 'Private: not published', 'Placeholder: not published', '']));
+    expect(p!.sections[1]!.items!.map((i) => i.previewTag ?? '')).toEqual(['', 'Needs permission: not published', 'Needs your approval: not published']);
+  });
+  it('validation explains what blocks saving', () => {
+    expect(announcementProblems({ id: 'x', type: 'custom', title: '', startOn: '2027-03-05', endOn: '2027-03-01', state: 'internal' }).filter((p) => p.blocking).map((p) => p.message))
+      .toEqual(['Add a title.', 'The end date is before the start date.']);
+    expect(testimonialProblems({ id: 'y', quote: 'Hi', attribution: 'A', permissionGranted: false, approvedByOwner: true, state: 'public' }).filter((p) => p.blocking).map((p) => p.message))
+      .toEqual(['A quote can only be approved once the person has given permission.']);
+  });
+});

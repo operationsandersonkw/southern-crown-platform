@@ -323,10 +323,33 @@ service cloud.firestore {
 
     // ---------- website drafts (never public) ----------
     match /siteDraft/{id}          { allow read, create, update: if can('website'); allow delete: if isOwner(); }
-    match /siteAnnouncements/{id}  { allow read, create, update: if can('website'); allow delete: if isOwner(); }
+    match /siteAnnouncements/{id} {
+      allow read: if can('website');
+      allow create, update: if can('website') && validAnnouncement(request.resource.data);
+      allow delete: if isOwner();
+    }
+    function siteDay(d, k) { return !(k in d) || (d[k] is string && d[k].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')); }
+    function validAnnouncement(d) {
+      return d.keys().hasOnly(['type','title','text','startOn','endOn','cta','state','placeholder','note','updatedAt','updatedBy'])
+        && d.type in ['openings','certificates','camps','shows','improvements','closures','custom']
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 120
+        && (!('text' in d) || (d.text is string && d.text.size() <= 1500))
+        && siteDay(d, 'startOn') && siteDay(d, 'endOn')
+        && (!('startOn' in d) || !('endOn' in d) || d.endOn >= d.startOn)
+        && d.state in ['disabled','internal','public']
+        && d.updatedBy == request.auth.uid;
+    }
+    // A quote is approved only by the owner, only with the person's permission. Anyone else saving an
+    // approved quote must clear the approval, so every change to a published quote is re-approved.
     match /siteTestimonials/{id} {
       allow read: if can('website');
       allow create, update: if can('website')
+        && request.resource.data.keys().hasOnly(['quote','attribution','permissionGranted','permissionNote','approvedByOwner','state','note','updatedAt','updatedBy'])
+        && request.resource.data.quote is string && request.resource.data.quote.size() <= 1500
+        && request.resource.data.attribution is string && request.resource.data.attribution.size() <= 120
+        && request.resource.data.permissionGranted is bool
+        && request.resource.data.state in ['disabled','internal','public']
+        && request.resource.data.updatedBy == request.auth.uid
         && (request.resource.data.get('approvedByOwner', false) == false
             || (isOwner() && request.resource.data.permissionGranted == true));
       allow delete: if isOwner();
@@ -685,10 +708,33 @@ service cloud.firestore {
 
       // ---------- website drafts (never public) ----------
       match /siteDraft/{id}          { allow read, create, update: if can('website'); allow delete: if isOwner(); }
-      match /siteAnnouncements/{id}  { allow read, create, update: if can('website'); allow delete: if isOwner(); }
+      match /siteAnnouncements/{id} {
+        allow read: if can('website');
+        allow create, update: if can('website') && validAnnouncement(request.resource.data);
+        allow delete: if isOwner();
+      }
+      function siteDay(d, k) { return !(k in d) || (d[k] is string && d[k].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')); }
+      function validAnnouncement(d) {
+        return d.keys().hasOnly(['type','title','text','startOn','endOn','cta','state','placeholder','note','updatedAt','updatedBy'])
+          && d.type in ['openings','certificates','camps','shows','improvements','closures','custom']
+          && d.title is string && d.title.size() >= 1 && d.title.size() <= 120
+          && (!('text' in d) || (d.text is string && d.text.size() <= 1500))
+          && siteDay(d, 'startOn') && siteDay(d, 'endOn')
+          && (!('startOn' in d) || !('endOn' in d) || d.endOn >= d.startOn)
+          && d.state in ['disabled','internal','public']
+          && d.updatedBy == request.auth.uid;
+      }
+      // A quote is approved only by the owner, only with the person's permission. Anyone else saving an
+      // approved quote must clear the approval, so every change to a published quote is re-approved.
       match /siteTestimonials/{id} {
         allow read: if can('website');
         allow create, update: if can('website')
+          && request.resource.data.keys().hasOnly(['quote','attribution','permissionGranted','permissionNote','approvedByOwner','state','note','updatedAt','updatedBy'])
+          && request.resource.data.quote is string && request.resource.data.quote.size() <= 1500
+          && request.resource.data.attribution is string && request.resource.data.attribution.size() <= 120
+          && request.resource.data.permissionGranted is bool
+          && request.resource.data.state in ['disabled','internal','public']
+          && request.resource.data.updatedBy == request.auth.uid
           && (request.resource.data.get('approvedByOwner', false) == false
               || (isOwner() && request.resource.data.permissionGranted == true));
         allow delete: if isOwner();

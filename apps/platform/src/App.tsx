@@ -20,6 +20,7 @@ const boarding = () => import('./screens/Boarding');
 const care = () => import('./screens/Care');
 const settings = () => import('./screens/Settings');
 const studio = () => import('./screens/Studio');
+const studioLists = () => import('./screens/StudioLists');
 const Lessons = lazyNamed(lessons, 'Lessons'), LessonForm = lazyNamed(lessons, 'LessonForm');
 const Clients = lazyNamed(clients, 'Clients'), ClientForm = lazyNamed(clients, 'ClientForm');
 const ClientDetail = lazyNamed(() => import('./screens/ClientDetail'), 'ClientDetail');
@@ -28,6 +29,8 @@ const Money = lazyNamed(money, 'Money'), InvoiceView = lazyNamed(money, 'Invoice
 const Boarding = lazyNamed(boarding, 'Boarding'), BoardBatch = lazyNamed(boarding, 'BoardBatch');
 const More = lazyNamed(() => import('./screens/More'), 'More');
 const Care = lazyNamed(care, 'Care'), CareDetail = lazyNamed(care, 'CareDetail'), CareForm = lazyNamed(care, 'CareForm');
+const StudioAnnouncements = lazyNamed(studioLists, 'StudioAnnouncements'), StudioAnnouncement = lazyNamed(studioLists, 'StudioAnnouncement');
+const StudioTestimonials = lazyNamed(studioLists, 'StudioTestimonials'), StudioTestimonial = lazyNamed(studioLists, 'StudioTestimonial');
 const StudioHome = lazyNamed(studio, 'StudioHome'), StudioPage = lazyNamed(studio, 'StudioPage'), StudioPreview = lazyNamed(studio, 'StudioPreview');
 // Demo and emulator builds only: the business build drops this import entirely (checked by deploy/check-bundle.mjs).
 const StorageLab = __SCE_ENV__ !== 'business' ? lazyNamed(() => import('./screens/StorageLab'), 'StorageLab') : () => null;
@@ -77,6 +80,10 @@ function Main() {
           <Route path="more" element={<More />} />
           <Route path="studio" element={<StudioHome />} />
           <Route path="studio/page/:pageId" element={<StudioPage />} />
+          <Route path="studio/announcements" element={<StudioAnnouncements />} />
+          <Route path="studio/announcements/:id" element={<StudioAnnouncement />} />
+          <Route path="studio/testimonials" element={<StudioTestimonials />} />
+          <Route path="studio/testimonials/:id" element={<StudioTestimonial />} />
           <Route path="studio/preview" element={<StudioPreview />} />
           <Route path="studio/preview/:pageId" element={<StudioPreview />} />
           {__SCE_ENV__ !== 'business' && <Route path="lab/storage" element={<StorageLab />} />}

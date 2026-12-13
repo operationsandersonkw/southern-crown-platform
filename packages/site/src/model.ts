@@ -16,7 +16,13 @@ export const SECTION_LABELS: Record<SectionType, string> = {
 };
 
 export interface Cta { label: string; href: string }
-export interface SiteItem { title?: string; body?: string; mediaKey?: string; priceText?: string; cta?: Cta; attribution?: string }
+export interface SiteItem {
+  title?: string; body?: string; mediaKey?: string; priceText?: string; cta?: Cta; attribution?: string;
+  /** Announcements only: first and last day shown (YYYY-MM-DD). The public site hides it outside these dates. */
+  startOn?: string; endOn?: string;
+  /** Preview only (why this will not be published). Never projected. */
+  previewTag?: string;
+}
 export interface SiteSection {
   id: string;
   type: SectionType;

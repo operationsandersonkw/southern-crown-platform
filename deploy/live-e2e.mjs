@@ -36,18 +36,25 @@ for (const [name, engine, device] of runs) {
     // Storage proof of concept (D60): the demo's security policy lets Google's sign-in script load,
     // and the website photo test runs against the real Hosting edge cache and Firestore.
     if (errors.length) throw new Error(`console errors: ${errors.join(' | ')}`);
-    await page.goto(`${URL_}/lab/storage`);
-    await page.getByLabel('Google client ID').fill('000000000000-livecheck.apps.googleusercontent.com');
-    const popup = ctx.waitForEvent('page', { timeout: 20000 });
-    await page.getByRole('button', { name: 'Connect Google Drive' }).click();
-    const gp = await popup;                      // only opens if the script loaded under the policy
-    t.googleWindow = new URL(gp.url() || 'https://accounts.google.com').hostname;
-    await gp.close();
-    await page.getByRole('button', { name: 'Run the website photo test' }).click();
-    await page.getByText(/Firestore \(median of 3\)/).first().waitFor({ timeout: 60000 });
-    t.websitePhotoTest = (await page.locator('.card', { hasText: 'Website photo speed' }).locator('li').allInnerTexts()).filter((x) => /ms$/.test(x)).join(' | ');
-    if (errors.some((e) => /Content Security Policy|Refused to/.test(e))) throw new Error(`blocked by the security policy: ${errors.join(' | ')}`);
-    errors.length = 0;   // Google's sign-in may log its own messages about the dummy client id
+    // Storage proof of concept (D60), in its own tab of the same visitor: the demo's security policy lets
+    // Google's sign-in script load, and the website photo test runs against the real Hosting and Firestore.
+    {
+      const lab = await ctx.newPage();
+      const labErrors = [];
+      lab.on('console', (m) => { if (m.type() === 'error' && /Content Security Policy|Refused to/.test(m.text())) labErrors.push(m.text().slice(0, 200)); });
+      await lab.goto(`${URL_}/lab/storage`);
+      await lab.getByLabel('Google client ID').fill('000000000000-livecheck.apps.googleusercontent.com');
+      const popup = ctx.waitForEvent('page', { timeout: 20000 });
+      await lab.getByRole('button', { name: 'Connect Google Drive' }).click();
+      const gp = await popup;                    // only opens if the script loaded under the policy
+      t.googleWindow = new URL(gp.url() || 'https://accounts.google.com').hostname;
+      await gp.close();
+      await lab.getByRole('button', { name: 'Run the website photo test' }).click();
+      await lab.getByText(/Firestore \(median of 3\)/).first().waitFor({ timeout: 60000 });
+      t.websitePhotoTest = (await lab.locator('.card', { hasText: 'Website photo speed' }).locator('li').allInnerTexts()).filter((x) => /ms$/.test(x)).join(' | ');
+      if (labErrors.length) throw new Error(`blocked by the security policy: ${labErrors.join(' | ')}`);
+      await lab.close();
+    }
     // Clean up: Start over deletes this visitor's sign-in and opens a fresh demo.
     await page.locator('nav.tabbar').getByRole('link', { name: 'More' }).click();
     page.once('dialog', (d) => d.accept());   // it asks first (UR-4.4)
@@ -59,6 +66,7 @@ for (const [name, engine, device] of runs) {
   } catch (e) {
     failed = true;
     await page.screenshot({ path: `live-${name.split(' ')[0]}-failure.png`, fullPage: true }).catch(() => {});
+    console.log(`Screen at failure (${page.url()}):\n${(await page.locator('body').innerText().catch(() => '')).slice(0, 1500)}`);
     console.log(`FAIL ${name}: ${e.message.split('\n')[0]} ${JSON.stringify(t)}`);
   }
   await browser.close();

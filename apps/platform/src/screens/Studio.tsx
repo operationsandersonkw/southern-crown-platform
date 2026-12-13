@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getDoc, runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore';
 import {
-  defaultSitePages, newSectionId, pageProblems, SECTION_LABELS, SECTION_TYPES, LIMITS,
+  barnToday, defaultSitePages, fillSections, newSectionId, type SiteAnnouncement, type SiteTestimonial, pageProblems, SECTION_LABELS, SECTION_TYPES, LIMITS,
   type SiteItem, type SitePage, type SiteSection, type SectionType, type Visibility,
 } from '@sce/site';
 import { SiteView } from '@sce/site/src/SiteView';
@@ -21,7 +21,12 @@ type Draft = SitePage & { rev?: number; updatedAt?: unknown; updatedBy?: string 
 const VIS: { value: Visibility; label: string }[] = [{ value: 'disabled', label: 'Hidden' }, { value: 'internal', label: 'Private' }, { value: 'public', label: 'On my website' }];
 const visBadge = (v: Visibility, placeholder?: boolean) =>
   placeholder ? <Badge tone="warn">Placeholder</Badge> : v === 'public' ? <Badge tone="good">On my website</Badge> : v === 'internal' ? <Badge>Private</Badge> : <Badge tone="bad">Hidden</Badge>;
-const ITEM_TYPES: SectionType[] = ['cards', 'prices', 'contact', 'testimonials', 'availability'];
+// Announcement and testimonial sections are filled from their own lists (permission and approval are tracked there).
+const ITEM_TYPES: SectionType[] = ['cards', 'prices', 'contact', 'availability'];
+const LISTED: Partial<Record<SectionType, { to: string; text: string }>> = {
+  announcement: { to: '/studio/announcements', text: 'This section shows your current announcements automatically, newest first.' },
+  testimonials: { to: '/studio/testimonials', text: 'This section shows only quotes with the person\'s permission and your approval.' },
+};
 const clean = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;   // Firestore refuses undefined
 
 function usePages() {
@@ -79,6 +84,12 @@ export function StudioHome() {
           </ul>
         </Card>
       )}
+      <Card title="Announcements and testimonials">
+        <ul className="list">
+          <li><Link className="rowlink" to="/studio/announcements"><span className="grow"><strong>Announcements</strong><br /><span className="small muted">Openings, camps, shows, closures; optional start and end dates</span></span>›</Link></li>
+          <li><Link className="rowlink" to="/studio/testimonials"><span className="grow"><strong>Testimonials</strong><br /><span className="small muted">Published only with permission and your approval</span></span>›</Link></li>
+        </ul>
+      </Card>
       <Card title="How it works">
         <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
           <li><strong>On my website</strong>: appears on the website once you publish it. Publishing is a separate step you approve.</li>
@@ -192,22 +203,14 @@ function SectionEditor({ s, onChange, onDelete }: { s: SiteSection; onChange: (p
       <Field label="Heading" value={s.heading ?? ''} maxLength={LIMITS.heading} onChange={(e) => onChange({ heading: e.target.value })} />
       {['hero', 'text', 'trainer'].includes(s.type) && <Field label="Subheading" value={s.subheading ?? ''} maxLength={LIMITS.subheading} onChange={(e) => onChange({ subheading: e.target.value })} />}
       {s.type !== 'hero' && s.type !== 'gallery' && <TextArea label="Text" rows={5} value={s.body ?? ''} maxLength={LIMITS.body} onChange={(e) => onChange({ body: e.target.value })} />}
+      {LISTED[s.type] && <p className="hint">{LISTED[s.type]!.text} <Link to={LISTED[s.type]!.to}>Manage {s.type === 'announcement' ? 'announcements' : 'testimonials'} ›</Link></p>}
       {hasItems && (
-        <fieldset className="studio-items"><legend className="field-label">{s.type === 'testimonials' ? 'Quotes' : 'Items'}</legend>
+        <fieldset className="studio-items"><legend className="field-label">Items</legend>
           {items.map((it, i) => (
             <div key={i} className="studio-item">
-              {s.type === 'testimonials' ? (
-                <>
-                  <TextArea label={`Quote ${i + 1}`} value={it.body ?? ''} maxLength={LIMITS.itemBody} onChange={(e) => setItem(i, { body: e.target.value })} />
-                  <Field label="Attribution" value={it.attribution ?? ''} maxLength={LIMITS.attribution} onChange={(e) => setItem(i, { attribution: e.target.value })} />
-                </>
-              ) : (
-                <>
-                  <Field label={`Item ${i + 1} title`} value={it.title ?? ''} maxLength={LIMITS.itemTitle} onChange={(e) => setItem(i, { title: e.target.value })} />
-                  {s.type === 'prices' && <Field label="Price (shown as written)" value={it.priceText ?? ''} maxLength={LIMITS.priceText} onChange={(e) => setItem(i, { priceText: e.target.value })} />}
-                  <TextArea label="Text" value={it.body ?? ''} maxLength={LIMITS.itemBody} onChange={(e) => setItem(i, { body: e.target.value })} />
-                </>
-              )}
+              <Field label={`Item ${i + 1} title`} value={it.title ?? ''} maxLength={LIMITS.itemTitle} onChange={(e) => setItem(i, { title: e.target.value })} />
+              {s.type === 'prices' && <Field label="Price (shown as written)" value={it.priceText ?? ''} maxLength={LIMITS.priceText} onChange={(e) => setItem(i, { priceText: e.target.value })} />}
+              <TextArea label="Text" value={it.body ?? ''} maxLength={LIMITS.itemBody} onChange={(e) => setItem(i, { body: e.target.value })} />
               <button type="button" className="btn btn-quiet btn-sm" onClick={() => onChange({ items: items.filter((_, j) => j !== i) })}>Remove</button>
             </div>
           ))}
@@ -231,6 +234,10 @@ export function StudioPreview() {
   const brand = useDocData<{ wordmark?: string; subtitle?: string }>('settings/brand');
   const [device, setDevice] = useState<'phone' | 'desktop'>('phone');
   const [showPrivate, setShowPrivate] = useState(true);
+  const ann = useCol<SiteAnnouncement>('siteAnnouncements');
+  const quotes = useCol<SiteTestimonial>('siteTestimonials');
+  const today = barnToday();
+  const filled = useMemo(() => fillSections(pages, ann.data, quotes.data, { today, preview: true }), [pages, ann.data, quotes.data, today]);
   if (loading) return <Page title="Preview" back="/studio"><p className="muted">Loading…</p></Page>;
   const width = device === 'phone' ? 390 : 1200;
   const avail = Math.min(typeof window === 'undefined' ? width : window.innerWidth - 24, 1200);
@@ -244,7 +251,7 @@ export function StudioPreview() {
       <p className="hint">{showPrivate ? 'Dashed outlines mark content that will not be published.' : 'Exactly what the public would see once published.'}</p>
       <div className="studio-frame-wrap">
         <div className={`studio-frame studio-${device}`} style={{ width, zoom: scale }}>
-          <SiteView pages={pages} pageId={pageId} showPrivate={showPrivate} wordmark={brand.data?.wordmark} subtitle={brand.data?.subtitle}
+          <SiteView pages={filled} pageId={pageId} showPrivate={showPrivate} today={today} wordmark={brand.data?.wordmark} subtitle={brand.data?.subtitle}
             onNavigate={(id) => nav(`/studio/preview/${id}`, { replace: true })} />
         </div>
       </div>

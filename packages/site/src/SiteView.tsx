@@ -4,7 +4,8 @@
  * internal and placeholder sections, clearly tagged; the public view never does.
  */
 import type { ReactNode } from 'react';
-import { isPublic, type Cta, type SitePage, type SiteSection } from './model';
+import { isPublic, type Cta, type SiteItem, type SitePage, type SiteSection } from './model';
+import { barnToday, dateStatus } from './content';
 import './site.css';
 
 export interface SiteViewProps {
@@ -16,6 +17,8 @@ export interface SiteViewProps {
   onNavigate?: (pageId: string) => void;
   wordmark?: string;
   subtitle?: string;
+  /** Today's date at the barn (YYYY-MM-DD). Announcements outside their dates are hidden from the public view. */
+  today?: string;
 }
 
 function Link({ cta, pages, onNavigate, className }: { cta: Cta; pages: SitePage[]; onNavigate?: (id: string) => void; className?: string }) {
@@ -26,7 +29,16 @@ function Link({ cta, pages, onNavigate, className }: { cta: Cta; pages: SitePage
 
 const paras = (t?: string) => (t ?? '').split(/\n{2,}/).filter(Boolean).map((p, i) => <p key={i}>{p}</p>);
 
-function Section({ s, props }: { s: SiteSection; props: SiteViewProps }) {
+/** Items the current view may show: the public view never shows tagged (unpublishable) or out-of-date items. */
+function visibleItems(items: SiteItem[] | undefined, props: SiteViewProps): SiteItem[] {
+  if (props.showPrivate) return items ?? [];
+  const today = props.today ?? barnToday();
+  return (items ?? []).filter((it) => !it.previewTag && dateStatus(it, today) === 'current');
+}
+
+function Section({ s: raw, props }: { s: SiteSection; props: SiteViewProps }) {
+  const s = { ...raw, items: visibleItems(raw.items, props) };
+  if (!props.showPrivate && (s.type === 'announcement' || s.type === 'testimonials') && !s.items.length) return null;
   const img = (k?: string) => (k && props.mediaUrl ? props.mediaUrl(k) : null);
   const tag = !isPublic(s) ? (s.placeholder ? 'Placeholder: not published' : s.state === 'internal' ? 'Private: not published' : 'Off') : null;
   const link = (c?: Cta, cls = 'sx-btn') => (c ? <Link cta={c} pages={props.pages} onNavigate={props.onNavigate} className={cls} /> : null);
@@ -50,6 +62,7 @@ function Section({ s, props }: { s: SiteSection; props: SiteViewProps }) {
               {s.items.map((it, i) => (
                 <div className="sx-card" key={i}>
                   {img(it.mediaKey) && <img src={img(it.mediaKey)!} alt="" loading="lazy" />}
+                  {it.previewTag && <span className="sx-itemtag">{it.previewTag}</span>}
                   {s.type === 'testimonials' ? <blockquote>{it.body}<cite>{it.attribution}</cite></blockquote> : (
                     <>{it.title && <h3>{it.title}</h3>}{it.priceText && <p className="sx-price">{it.priceText}</p>}{it.body && <p>{it.body}</p>}{link(it.cta, 'sx-link')}</>
                   )}
@@ -57,6 +70,24 @@ function Section({ s, props }: { s: SiteSection; props: SiteViewProps }) {
               ))}
             </div>
           )}
+          {link(s.cta)}
+        </>
+      );
+      break;
+    case 'announcement':
+      inner = (
+        <>
+          {s.heading && <h2>{s.heading}</h2>}{paras(s.body)}
+          {s.items.length ? (
+            <ul className="sx-news">
+              {s.items.map((it, i) => (
+                <li key={i} className={it.previewTag ? 'sx-news-private' : ''}>
+                  {it.previewTag && <span className="sx-itemtag">{it.previewTag}</span>}
+                  <h3>{it.title}</h3>{it.body && <p>{it.body}</p>}{link(it.cta, 'sx-link')}
+                </li>
+              ))}
+            </ul>
+          ) : props.showPrivate ? <p className="sx-empty">No announcements yet. Add them under Announcements in the Studio.</p> : null}
           {link(s.cta)}
         </>
       );

@@ -49,3 +49,10 @@
   .sx-trainer { grid-template-columns: 340px 1fr; align-items: start; }
   .sx-header { padding: 22px 40px; }
 }
+
+.sx-news { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.sx-news li { position: relative; background: var(--sce-paper); border: 1px solid var(--sce-line); border-left: 4px solid var(--sce-gold); padding: 16px 18px; }
+.sx-news h3 { margin: 0 0 4px; }
+.sx-news p { margin: 0 0 6px; }
+.sx-news-private, .sx-card:has(.sx-itemtag) { outline: 2px dashed #B9883B; outline-offset: -6px; }
+.sx-itemtag { display: inline-block; margin-bottom: 6px; background: #7A5A1E; color: #fff; font-size: .66rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 7px; border-radius: 3px; }

@@ -30,6 +30,8 @@ export function defaultSitePages(): SitePage[] {
         ] }),
         s('availability', { type: 'availability', state: 'internal', heading: 'Current openings',
           body: 'Lesson and stall availability.', ...ask('Esther decides whether to show openings, a general note, or nothing.') }),
+        s('news', { type: 'announcement', state: 'internal', heading: 'News from the barn',
+          note: 'Shows current announcements automatically (Website Studio → Announcements). Hidden from the public when there are none.' }),
         s('trainer', { type: 'trainer', state: 'public', heading: 'Meet your trainer', body: 'A short introduction to Esther.',
           ...ask('Esther\'s own biography and an approved photo. Do not list credentials she has not confirmed.') }),
         s('testimonials', { type: 'testimonials', state: 'disabled', heading: 'What families say',
