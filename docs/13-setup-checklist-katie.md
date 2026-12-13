@@ -212,6 +212,38 @@ The shareable demo link already works without this: https://sce-demo-2026.web.ap
    - That's all. The next daily run (3:17 am Eastern) starts cleaning. To see it immediately: GitHub → Actions → **Demo cleanup** → Run workflow. Dry run is ticked by default, so it only reports what it would delete.
    - What it deletes: visitor demos and throwaway visitor sign-ins **unused for 7 days**. Never invited users, never the shared demo records. See D55.
 
+## Assignment 5: Storage test setup, demo project only (about 15 min, console)
+Approved Dec 13 (D60). This touches **only `sce-demo-2026`**. Nothing is enabled in the business or
+website projects, and no billing is involved: the Drive API is free.
+
+**Before you start:** create or choose a **test Google account** (a new free Gmail is ideal) to hold the
+fictional test files. Don't use Esther's account or your own.
+
+1. Open https://console.cloud.google.com and select project **sce-demo-2026** at the top. Check the
+   project name before every step.
+2. **APIs & Services → Library →** search "Google Drive API" **→ Enable.**
+3. **Google Auth Platform** (called "OAuth consent screen" in some layouts):
+   - **Branding:** app name `Southern Crown (Demo)`; support email = the custodian account. Save.
+   - **Audience:** User type **External**; leave it in **Testing**. Under **Test users**, add the test
+     Google account (plus any other test accounts you'll use on the iPhone).
+   - **Data access → Add or remove scopes:** tick `.../auth/drive.file` ("See, edit, create and delete
+     only the specific Google Drive files you use with this app"). Save. Don't add any broader Drive scope.
+4. **Clients → Create client →** Application type **Web application**, name `Storage test`.
+   - **Authorized JavaScript origins:** `https://sce-demo-2026.web.app` and `https://sce-demo-2026.firebaseapp.com`.
+   - Leave redirect URIs empty. **Create.**
+5. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`). It is not a secret: you can
+   paste it to Claude, and it goes into the test screen.
+6. On each device (Android first): open https://sce-demo-2026.web.app → **Explore the demo** →
+   **More → Storage test (demo only)**. Paste the client ID, tap **Connect Google Drive**, and choose the
+   **test account**. Google warns that the app isn't verified; that's expected while it's in Testing.
+   Tap **Continue**.
+7. Run the checks in `docs/15-storage-options.md` §4: camera photo, library photos, a fictional PDF,
+   Wi-Fi off partway through an upload, reopen the screen, the website photo test, then the yes/no
+   list. Repeat in the **installed app** (Add to Home screen), and again the **next day**.
+8. Tap **Share or copy results** and send them to Claude, one message per device.
+
+To undo at any time: delete the client in step 4, or disable the Drive API.
+
 ## What to send Claude when you finish
 - Part A: "all match", or what differed.
 - Part B: the output of B11 for each project.

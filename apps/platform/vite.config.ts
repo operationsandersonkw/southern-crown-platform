@@ -1,6 +1,22 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { readFileSync } from 'node:fs';
+import type { Plugin } from 'vite';
+
+/** Demo and emulator builds only: the sample photo for the storage proof of concept (D60). */
+function labAssets(enabled: boolean): Plugin {
+  const file = new URL('./lab-assets/website-sample.jpg', import.meta.url);
+  return {
+    name: 'sce-lab-assets',
+    configureServer(server) {
+      if (enabled) server.middlewares.use('/lab/website-sample.jpg', (_req, res) => { res.setHeader('Content-Type', 'image/jpeg'); res.end(readFileSync(file)); });
+    },
+    generateBundle() {
+      if (enabled) this.emitFile({ type: 'asset', fileName: 'lab/website-sample.jpg', source: readFileSync(file) });
+    },
+  };
+}
 
 const MODES = ['business', 'demo', 'emulator'];
 
@@ -11,6 +27,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
+      labAssets(mode !== 'business'),
       VitePWA({
         registerType: 'autoUpdate',
         manifest: {

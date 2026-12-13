@@ -22,5 +22,6 @@ for (const marker of ['demo-sce-dev', '127.0.0.1:9099', 'connectFirestoreEmulato
 if (target === 'demo' && /publishSite|website-studio-publish/.test(text)) problems.push('demo build contains the publish code path');
 if (target === 'business' && text.includes('sce-sample-data')) problems.push('business build contains the sample-data loader');
 if (target === 'business' && /visitor\.invalid|Explore the demo|signInAnonymously|visitors\//.test(text)) problems.push('business build contains the one-tap visitor demo');
+if (target === 'business' && /gsi\/client|Storage test|website-sample|drive\.file/.test(text)) problems.push('business build contains the storage proof of concept');
 if (problems.length) { console.error(`Bundle isolation FAILED for ${target}:\n - ${problems.join('\n - ')}`); process.exit(1); }
 console.log(`Bundle isolation OK for ${target} (${files.length} files checked).`);

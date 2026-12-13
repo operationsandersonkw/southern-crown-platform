@@ -33,6 +33,21 @@ for (const [name, engine, device] of runs) {
     await page.reload();   // still on Clients: the same private demo comes back
     await page.getByRole('link', { name: /Grace Bennett/ }).filter({ hasText: '$75.00' }).waitFor({ timeout: 30000 });
     t.reloadMs = Date.now() - t0;
+    // Storage proof of concept (D60): the demo's security policy lets Google's sign-in script load,
+    // and the website photo test runs against the real Hosting edge cache and Firestore.
+    if (errors.length) throw new Error(`console errors: ${errors.join(' | ')}`);
+    await page.goto(`${URL_}/lab/storage`);
+    await page.getByLabel('Google client ID').fill('000000000000-livecheck.apps.googleusercontent.com');
+    const popup = ctx.waitForEvent('page', { timeout: 20000 });
+    await page.getByRole('button', { name: 'Connect Google Drive' }).click();
+    const gp = await popup;                      // only opens if the script loaded under the policy
+    t.googleWindow = new URL(gp.url() || 'https://accounts.google.com').hostname;
+    await gp.close();
+    await page.getByRole('button', { name: 'Run the website photo test' }).click();
+    await page.getByText(/Firestore \(median of 3\)/).first().waitFor({ timeout: 60000 });
+    t.websitePhotoTest = (await page.locator('.card', { hasText: 'Website photo speed' }).locator('li').allInnerTexts()).filter((x) => /ms$/.test(x)).join(' | ');
+    if (errors.some((e) => /Content Security Policy|Refused to/.test(e))) throw new Error(`blocked by the security policy: ${errors.join(' | ')}`);
+    errors.length = 0;   // Google's sign-in may log its own messages about the dummy client id
     // Clean up: Start over deletes this visitor's sign-in and opens a fresh demo.
     await page.locator('nav.tabbar').getByRole('link', { name: 'More' }).click();
     page.once('dialog', (d) => d.accept());   // it asks first (UR-4.4)

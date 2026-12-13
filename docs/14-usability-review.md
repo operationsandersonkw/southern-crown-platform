@@ -35,7 +35,7 @@ Assignment key: **A** = current (Website Studio) · **B** = next (usability + Se
 | ID | Requirement | Asg | Status | Notes |
 |---|---|---|---|---|
 | UR-3.1 | Sections: My Barn · Lessons & Packages · Boarding & Training · Horse Care · Billing & Payments · Brand & Appearance · My Website · Services I Offer · Account & Security · Data & Backups | B | ⬜ | |
-| UR-3.2 | Every page: descriptions, examples, proper inputs, explicit Save, saved confirmation, unsaved-changes warning, "applies to future only" explanations | B | 🟡 | Reusable unsaved-changes warning built and used in Website Studio (tapping a link or closing the tab asks first; e2e-tested); Settings adopts it in B |
+| UR-3.2 | Every page: descriptions, examples, proper inputs, explicit Save, saved confirmation, unsaved-changes warning, "applies to future only" explanations | B | 🟨 | Reusable unsaved-changes warning built and used in Website Studio (tapping a link or closing the tab asks first; e2e-tested); Settings adopts it in B |
 | UR-3.3 | One authoritative location per setting (no duplicates) | B | ⬜ | Merge Financial + Invoices & Payments |
 | UR-3.4 | My Barn: full address, private legal/business info, contacts, separate public address visibility, city-only option | B | ⬜ | |
 | UR-3.5 | Lessons & Packages: lesson/package pricing moved here; editable types, sizes, prices; explained allocation options | B | ⬜ | |
@@ -50,7 +50,7 @@ Assignment key: **A** = current (Website Studio) · **B** = next (usability + Se
 ## 4. Navigation and everyday workflows
 | ID | Requirement | Asg | Status | Notes |
 |---|---|---|---|---|
-| UR-4.1 | Horses and Boarding prominent, not under More, without crowding the phone bar | B | 📐 | Proposal in docs/02 §6 |
+| UR-4.1 | Horses and Boarding prominent, not under More, without crowding the phone bar | B | 📐 | Approved Dec 13 (D61): Today · Lessons · Clients · Horses · Money; Boarding inside Horses; boarding alerts and quick actions stay on Today; Settings/More easy to find. docs/02 §16 |
 | UR-4.2 | Remove duplicate Services navigation | B | ⬜ | |
 | UR-4.3 | Responsive desktop layout (not a phone column) | B | ⬜ | |
 | UR-4.4 | Confirm before resetting visitor demo | A | ✅ | Asks before Start over (More, banner, setup-error screen); declining keeps the demo. e2e-tested locally and in the live phone test |
@@ -61,7 +61,7 @@ Assignment key: **A** = current (Website Studio) · **B** = next (usability + Se
 | ID | Requirement | Asg | Status | Notes |
 |---|---|---|---|---|
 | UR-5.1 | AM/PM times | B | ⬜ | Formatting pass |
-| UR-5.2 | Recurring lessons; occurrence changes and cancellations | C | 📐 | Series model in docs/02 §9 |
+| UR-5.2 | Recurring lessons; occurrence changes and cancellations | C | 📐 | Approved Dec 13 (D62): change one, change this and future, end series; completed lessons and financial records never modified. docs/02 §15 |
 | UR-5.3 | Lesson type and price selection | C | ⬜ | |
 | UR-5.4 | Trainer assignment (incl. future assistants) | C | 📐 | |
 | UR-5.5 | Clear package/credit allocation | B/C | ⬜ | |
@@ -81,7 +81,7 @@ Assignment key: **A** = current (Website Studio) · **B** = next (usability + Se
 |---|---|---|---|---|
 | UR-7.1 | Profile picture and gallery | C | ⬜ | Needs UR-10 |
 | UR-7.2 | Basics: name, breed, age, sex, etc. | C | ⬜ | |
-| UR-7.3 | Ownership and emergency contacts | C | 📐 | Horse access model (docs/02 §10) |
+| UR-7.3 | Ownership and emergency contacts | C | 📐 | Approved Dec 13 (D58): ownership and portal access are separate relationships. docs/02 §14 |
 | UR-7.4 | Stall and turnout | C | ⬜ | |
 | UR-7.5 | Feeding, supplements, medication | C | ⬜ | |
 | UR-7.6 | Allergies, injuries, restrictions | C | ⬜ | |
@@ -111,7 +111,12 @@ Assignment key: **A** = current (Website Studio) · **B** = next (usability + Se
 ## 10. Photo and document storage
 | ID | Requirement | Asg | Status | Notes |
 |---|---|---|---|---|
-| UR-10.1 | Research storage for horse photos, galleries, vaccination/Coggins/care documents, logos, public website photos, future boarder access | A | 🟨 | Recommendation in docs/15; awaiting Katie's decision |
+| UR-10.1 | Research storage for horse photos, galleries, vaccination/Coggins/care documents, logos, public website photos, future boarder access | A | 🟨 | Drive proof of concept approved Dec 13 (D60), demo only; Android first. Full architecture committed only after its results. docs/15 §4 |
+| UR-10.3 | Esther owns and keeps control of all business files | C | 📐 | D60; files created by and owned by the business (Esther's) Google account; staff upload path evaluated in the proof of concept |
+| UR-10.4 | Uploading and viewing feel native, not like managing Drive | A/C | 🟨 | Proof-of-concept screen is in-app (camera, photo, PDF, thumbnails, viewer); no Drive screens |
+| UR-10.5 | Boarders not permanently required to have Google accounts; Esther never manages folder permissions by hand | C/D | 📐 | Provider-neutral FileRef/FileStore layer; alternative access approaches in docs/15 §5 |
+| UR-10.6 | Proof of concept tests camera, existing photos, PDFs, thumbnails, connection persistence, mobile connections, installed app; Android primary | A | 🟨 | Built this assignment; Katie runs it on Esther-style Android + iPhone after the one-time Drive setup |
+| UR-10.7 | Public website images: evaluate capacity, quality, performance, free-plan limits before committing | A | 🟨 | Evaluation in docs/15 §6; measured on real phones by the proof of concept |
 | UR-10.2 | $0; no billing without approval; no public links for private records; no large files in Firestore; keep public/private separation | all | ✅ | Constraints recorded |
 
 ## 11. Development order

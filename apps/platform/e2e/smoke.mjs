@@ -360,6 +360,32 @@ try {
   await v1.vp.goto('http://127.0.0.1:5173/clients');
   await v1.vp.getByRole('link', { name: /Grace Bennett/ }).waitFor();
   if (await v1.vp.getByRole('link', { name: /Visitor One Family/ }).count()) throw new Error('Start over kept old data');
+  // Storage proof of concept (D60) with device test storage: photo, PDF, previews, viewer, website photo test.
+  {
+    const vp = v2.vp;
+    await vp.goto('http://127.0.0.1:5173/more');
+    await vp.getByRole('link', { name: 'Storage test (demo only)' }).click();
+    await vp.getByRole('button', { name: 'Try the screens without Google' }).click();
+    const sample = readFileSync(new URL('../lab-assets/website-sample.jpg', import.meta.url));
+    await vp.locator('input[type=file][multiple]').setInputFiles({ name: 'pony.jpg', mimeType: 'image/jpeg', buffer: sample });
+    await vp.getByText('pony.jpg: Saved ✓').waitFor();
+    await vp.locator('input[type=file][accept="application/pdf"]').setInputFiles({ name: 'coggins-sample.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF') });
+    await vp.getByText('coggins-sample.pdf: Saved ✓').waitFor();
+    await vp.getByRole('button', { name: /Open pony\.(webp|jpg)/ }).locator('img').waitFor();
+    await vp.getByRole('button', { name: /Open pony/ }).click();
+    await vp.getByRole('dialog').locator('img').waitFor();
+    await vp.getByRole('button', { name: 'Close' }).click();
+    await vp.getByRole('button', { name: 'Open coggins-sample.pdf' }).click();
+    await vp.getByRole('link', { name: 'Open the PDF' }).waitFor();
+    vp.once('dialog', (d) => d.accept());
+    await vp.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await vp.getByText('3. Files (1)').waitFor();
+    await vp.getByRole('button', { name: 'Run the website photo test' }).click();
+    await vp.getByText(/Firestore \(median of 3\)/).first().waitFor({ timeout: 30000 });
+    console.log('Storage lab website test:', (await vp.locator('.card', { hasText: 'Website photo speed' }).innerText()).replace(/\n+/g, ' | '));
+    await vp.getByText(/Prepared library photo/).first().waitFor();
+    await vp.screenshot({ path: `${SHOTS}/40-storage-lab.png`, fullPage: true });
+  }
   await v1.vctx.close(); await v2.vctx.close();
 
   console.log(errors.length ? `\nConsole errors:\n${errors.join('\n')}` : '\nNo console errors.');

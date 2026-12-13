@@ -19,7 +19,8 @@ jobs:
       - run: node deploy/gen-demo-rules.mjs --check && npm run test:rules
       - run: npm run test:janitor
       - run: npx tsc -p apps/platform --noEmit
-      - run: npm run build:demo -w @sce/platform
+      - run: npm run build:business -w @sce/platform && node deploy/check-bundle.mjs business
+      - run: npm run build:demo -w @sce/platform && node deploy/check-bundle.mjs demo
   e2e:
     runs-on: ubuntu-latest
     needs: test

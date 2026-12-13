@@ -8,7 +8,7 @@
   ],
   "scripts": {
     "test:rules": "firebase emulators:exec --only firestore --project demo-sce-test \"vitest run --root rules\"",
-    "test:unit": "vitest run --root packages",
+    "test:unit": "vitest run --root packages && vitest run --root apps/platform",
     "typecheck": "tsc -p tsconfig.json",
     "test:e2e": "npm run build:emulator -w @sce/platform && firebase emulators:exec --config firebase.demo.json --only auth,firestore --project demo-sce-dev \"node apps/platform/e2e/smoke.mjs\"",
     "dev": "firebase emulators:exec --only auth,firestore --project demo-sce-dev \"node apps/platform/e2e/seed-emulator.mjs && npm run dev -w @sce/platform\"",

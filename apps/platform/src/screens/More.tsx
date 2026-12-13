@@ -13,6 +13,7 @@ export function More() {
   const items: [string, string, boolean][] = [
     ['/horses', 'Horses', true], ['/care', 'Horse care (farrier, vet, dental)', on('care')], ['/boarding', 'Boarding', on('boarding')], ['/boarding/batch', 'Monthly board billing', on('boarding')],
     ['/money/expense', 'Record an expense', on('expenses')], ['/studio', 'Website Studio', on('website') && can(me, 'website')], ['/settings', 'Settings', me.role === 'owner'], ['/settings/services', 'Services & modules', me.role === 'owner'],
+    ...(__SCE_ENV__ !== 'business' ? [['/lab/storage', 'Storage test (demo only)', me.role === 'owner'] as [string, string, boolean]] : []),
   ];
   return (
     <Page title="More">

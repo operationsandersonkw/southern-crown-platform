@@ -29,6 +29,8 @@ const Boarding = lazyNamed(boarding, 'Boarding'), BoardBatch = lazyNamed(boardin
 const More = lazyNamed(() => import('./screens/More'), 'More');
 const Care = lazyNamed(care, 'Care'), CareDetail = lazyNamed(care, 'CareDetail'), CareForm = lazyNamed(care, 'CareForm');
 const StudioHome = lazyNamed(studio, 'StudioHome'), StudioPage = lazyNamed(studio, 'StudioPage'), StudioPreview = lazyNamed(studio, 'StudioPreview');
+// Demo and emulator builds only: the business build drops this import entirely (checked by deploy/check-bundle.mjs).
+const StorageLab = __SCE_ENV__ !== 'business' ? lazyNamed(() => import('./screens/StorageLab'), 'StorageLab') : () => null;
 const SettingsHome = lazyNamed(settings, 'SettingsHome'), Services = lazyNamed(settings, 'Services'), SettingsSection = lazyNamed(settings, 'SettingsSection');
 // Warm the main tabs in the background once the app is idle (no wait when tapped).
 const prefetch = () => { void lessons(); void clients(); void money(); void import('./screens/More'); void import('./screens/ClientDetail'); };
@@ -77,6 +79,7 @@ function Main() {
           <Route path="studio/page/:pageId" element={<StudioPage />} />
           <Route path="studio/preview" element={<StudioPreview />} />
           <Route path="studio/preview/:pageId" element={<StudioPreview />} />
+          {__SCE_ENV__ !== 'business' && <Route path="lab/storage" element={<StorageLab />} />}
           <Route path="settings" element={<SettingsHome />} />
           <Route path="settings/services" element={<Services />} />
           <Route path="settings/:section" element={<SettingsSection />} />

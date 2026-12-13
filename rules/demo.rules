@@ -411,6 +411,14 @@ service cloud.firestore {
       allow update, delete: if false;
       // A visitor may clear its own sandbox.
       match /{document=**} { allow delete: if isVisitor(); }
+      // Storage proof of concept (D60): one test image, to compare Firestore with Hosting for website photos.
+      match /lab/{doc} {
+        allow get, delete: if isVisitor();
+        allow create, update: if isVisitor() && doc == 'websiteImage'
+          && request.resource.data.keys().hasOnly(['img', 'at'])
+          && request.resource.data.img is bytes && request.resource.data.img.size() <= 400000
+          && request.resource.data.at == request.time;
+      }
 
       // ---------- helpers ----------
       function isCents(v) { return v is int && v > -100000000 && v < 100000000; }

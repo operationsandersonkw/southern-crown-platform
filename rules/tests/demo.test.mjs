@@ -3,7 +3,7 @@
 // visitors/{their uid}/..., where they act as owner of a fictional business.
 import { describe, it, beforeAll, beforeEach, afterAll, expect } from 'vitest';
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, deleteDoc, writeBatch, serverTimestamp, collection, getDocs } from 'firebase/firestore';
+import { doc, getDoc, setDoc, deleteDoc, writeBatch, serverTimestamp, collection, getDocs, Bytes } from 'firebase/firestore';
 import { env } from './helpers.mjs';
 import { recordExpense, addTradeCredit } from '../../packages/domain/src/index.ts';
 import { FirestoreReader, commitPlan } from '../../packages/data/src/firestore.ts';
@@ -119,5 +119,24 @@ describe('business rules still hold inside a sandbox', () => {
     expect((await getDoc(doc(db, base + lot.path))).exists()).toBe(true);
     // Nothing leaked to the top level.
     await t.withSecurityRulesDisabled(async (c) => { expect((await getDocs(collection(c.firestore(), 'creditLots'))).size).toBe(0); });
+  });
+});
+
+describe('storage proof of concept: website photo test (D60)', () => {
+  const img = (n) => Bytes.fromUint8Array(new Uint8Array(n));
+  it('a visitor may store one test image of up to 400 KB in its own sandbox', async () => {
+    const db = visitor(V1);
+    await assertSucceeds(setDoc(doc(db, `${root(V1)}lab/websiteImage`), { img: img(300000), at: serverTimestamp() }));
+    await assertSucceeds(getDoc(doc(db, `${root(V1)}lab/websiteImage`)));
+    await assertSucceeds(deleteDoc(doc(db, `${root(V1)}lab/websiteImage`)));
+  });
+  it('refuses larger images, other documents, extra fields and other visitors', async () => {
+    const db = visitor(V1);
+    await assertFails(setDoc(doc(db, `${root(V1)}lab/websiteImage`), { img: img(400001), at: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, `${root(V1)}lab/other`), { img: img(10), at: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, `${root(V1)}lab/websiteImage`), { img: img(10), at: serverTimestamp(), note: 'x' }));
+    await assertFails(setDoc(doc(db, `${root(V1)}lab/websiteImage`), { img: 'not bytes', at: serverTimestamp() }));
+    await assertFails(setDoc(doc(visitor(V2), `${root(V1)}lab/websiteImage`), { img: img(10), at: serverTimestamp() }));
+    await assertFails(getDoc(doc(google(OWNER), `${root(V1)}lab/websiteImage`)));
   });
 });

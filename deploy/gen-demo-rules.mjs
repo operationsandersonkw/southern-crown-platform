@@ -44,6 +44,14 @@ const visitorIdentity = `
       allow update, delete: if false;
       // A visitor may clear its own sandbox.
       match /{document=**} { allow delete: if isVisitor(); }
+      // Storage proof of concept (D60): one test image, to compare Firestore with Hosting for website photos.
+      match /lab/{doc} {
+        allow get, delete: if isVisitor();
+        allow create, update: if isVisitor() && doc == 'websiteImage'
+          && request.resource.data.keys().hasOnly(['img', 'at'])
+          && request.resource.data.img is bytes && request.resource.data.img.size() <= 400000
+          && request.resource.data.at == request.time;
+      }
 `;
 
 const out = `rules_version = '2';
@@ -66,6 +74,16 @@ ${indent(sandbox)}
 // firebase.demo.json = firebase.json with the demo rules (same hosting, headers, indexes).
 const cfg = JSON.parse(readFileSync(new URL('../firebase.json', import.meta.url), 'utf8'));
 cfg.firestore.rules = 'rules/demo.rules';
+// Demo only: the storage proof of concept loads Google's sign-in script for Drive (D60) and reads Drive
+// files and previews. The business app's policy is unchanged.
+for (const h of cfg.hosting.headers) for (const kv of h.headers) if (kv.key === 'Content-Security-Policy') {
+  kv.value = kv.value
+    .replace("script-src 'self'", "script-src 'self' https://accounts.google.com/gsi/client")
+    .replace("style-src 'self'", "style-src 'self' https://accounts.google.com/gsi/style")
+    .replace('frame-src ', 'frame-src blob: ')
+    .replace('connect-src \'self\'', "connect-src 'self' https://accounts.google.com/gsi/ https://lh3.googleusercontent.com https://drive.google.com");
+  if (!kv.value.includes('gsi/client')) throw new Error('Could not adjust the demo Content-Security-Policy');
+}
 const outputs = [['rules/demo.rules', out], ['firebase.demo.json', JSON.stringify(cfg, null, 2) + '\n']];
 for (const [name, text] of outputs) {
   const file = new URL('../' + name, import.meta.url);

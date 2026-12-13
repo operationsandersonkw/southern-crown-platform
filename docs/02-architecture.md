@@ -157,29 +157,38 @@ The approved previews in `design/previews/` are the design system reference. The
 - Every page, section and service has a Settings toggle.
 - Placeholders stay clearly marked until real content is approved.
 
-## 13. Storage for photos and documents (UR-10): decision pending
-See `docs/15-storage-options.md`. Recommended: private photos and documents in the business's own
+## 13. Storage for photos and documents (UR-10): proof of concept approved (D60)
+See `docs/15-storage-options.md`. Files are always reached through a provider-neutral layer: a
+`FileRef` (`{ provider, providerId, mime, bytes, width?, height?, thumb? }`) in Firestore and a `FileStore`
+interface in the app (`upload`, `open`, `thumbnail`, `remove`). Screens never call Drive directly, so a
+different secure access method (§5 of docs/15) can replace or sit beside Drive later without changing
+horse, care or portal records. Earlier recommendation: Recommended: private photos and documents in the business's own
 Google Drive (custodian account, `drive.file` scope, restricted files, metadata only in Firestore).
 Approved public website photos as small optimized images in the separate website project. Firebase
 Storage would need the Blaze plan, so it is excluded unless billing is approved.
 
-## 14. Horse records, ownership and sharing (designed now for the future boarder portal, UR-9)
+## 14. Horse records, ownership and sharing (D58, approved Dec 13)
 Decided now so that horse profiles (assignment C) are built in a portal-ready way:
 - **Horse access records**: `horseAccess/{horseId}_{accountId}` with role `owner | co_owner | lessee | authorized`, start/end dates, and an optional emergency contact. A family account can relate to many horses, and a horse can relate to several accounts. Billing ownership (`horses.ownerAccountId`) stays as it is for board and care.
 - **Every horse record carries `sharing: 'barn' | 'owner'`, default `'barn'`.** This covers care entries, documents, photos, ride logs and progress notes. Nothing becomes owner-visible unless Esther sets it, item by item or through the four-step "share an update" flow. Public visibility is a separate concept that only website media has, and it always needs owner approval and consent.
 - **Future portal users**: `portalUsers/{uid}` links a verified sign-in to account IDs, created only by an owner's invitation. Rules will grant portal users read access **only** to records with `sharing == 'owner'` for horses where an active `horseAccess` exists for one of their accounts, and to their own invoices and payments. They get no write access to business records. Rules tests for this boundary are written when the portal is built.
 - **One record, many uses (UR-8)**: a care visit remains the single source. Its lines link to the horse, which shows it as care history. Its final cost drives optional client charges through the existing audited engine. Its "next due" creates a reminder, and attachments reference stored files by ID. Each connected action keeps its own confirmation.
 
-## 15. Lesson series (UR-5, assignment C)
+## 15. Lesson series (D62, approved Dec 13; assignment C)
 `lessonSeries/{id}` (rider, horse, type, weekday/time, start/end, trainer) generates **scheduled**
 lessons only for a short rolling window, with deterministic IDs (`{seriesId}_{date}`), so they are
 never duplicated. Changing or cancelling one occurrence edits that lesson only. Money moves only when a
 lesson is completed, through the existing engine, so a series can never charge or use credits in advance.
 `trainerId` on lessons and series supports assistant trainers later.
+- **Change one occurrence:** edits that lesson only and marks it `seriesException: true`, so regeneration never overwrites it.
+- **Change this and future occurrences:** ends the current series the day before and starts a new series (linked by `previousSeriesId`) with the new details. Only *scheduled*, non-exception lessons from that date on are replaced.
+- **End the series:** sets its end date and removes scheduled lessons after it.
+- **Never touched:** completed, cancelled-with-fee or no-show lessons, and every charge, credit, invoice and payment. The rules refuse series writes that would change a completed lesson. Tests cover each case.
 
-## 16. Navigation proposal (UR-4.1, assignment B)
+## 16. Navigation (D61, approved Dec 13; assignment B)
 Phone bottom bar, five slots: **Today · Lessons · Clients · Horses · Money**. Boarding becomes a tab
 inside Horses (Board & billing) and a Today attention item. "More" moves to a menu button in the top
 bar (Settings, Website Studio, Expenses, Data & Backups). On wider screens a side navigation shows
 everything at once, and pages use a two-column layout (UR-4.3). To be validated with screenshots at
-the start of assignment B.
+the start of assignment B. Boarding alerts and quick actions stay on Today. Settings and More stay one tap
+away (top-bar menu on phones, always visible in the desktop side navigation).

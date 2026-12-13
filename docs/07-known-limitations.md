@@ -39,3 +39,9 @@
 - Photos, announcements and testimonials come in the next stages, so sections show neutral photo frames for now.
 - One editor at a time per page: saving detects a change made on another device and keeps your edits, but does not merge them.
 - On a computer-sized preview, the large headline section is not yet edge to edge (polish item).
+
+## Storage proof of concept (Dec 13, D60)
+- Demo only (More → Storage test). Uses a test Google account and fictional files; not in the business app (build check).
+- The real Google sign-in can't be reached from the build machine, so the Drive connection itself is first exercised on Katie's phones. The live deploy test confirms the Google window opens under the demo's security policy.
+- Measurements stay on the tester's device until shared. The one test image in Firestore lives in the visitor's own demo space and is removed by the daily cleanup.
+- Staff uploads with their own Google accounts would create files they own; the ownership approach is decided before the real build (docs/15 §4).
