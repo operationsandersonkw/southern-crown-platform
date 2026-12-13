@@ -21,10 +21,10 @@ Assignment key: **A** = current (Website Studio) · **B** = next (usability + Se
 | ID | Requirement | Asg | Status | Notes |
 |---|---|---|---|---|
 | UR-2.1 | Audit for raw developer terms and config values | B | ✅ | Settings, Services, Money, Lessons, Horses and Today rewritten in plain words; raw keys no longer shown |
-| UR-2.2 | Explain or replace accounting jargon | B | ⬜ | |
+| UR-2.2 | Explain or replace accounting jargon | B | ✅ | "Reconcile" → "Close visit", "Opening balance" → "Starting balance", "supplemental" and status codes replaced with plain words; invoice statuses already plain (Draft, Unpaid, Partly paid, Overdue, Paid, Voided) |
 | UR-2.3 | Remove internal development notes ("please confirm", "Proposal for Esther to review", "Christmas stretch goal", "engine") | B | ✅ | Removed: "please confirm", "Proposal for Esther to review", "Christmas stretch goal", "engine", "Internal/Public"; unconfirmed defaults now show a gentle "Suggested default" tag |
 | UR-2.4 | Clear actions and confirmations everywhere | B | ✅ | Save confirmations (toasts) on settings, services, prices, horse records, lessons, invoices; confirm before destructive actions |
-| UR-2.5 | Consistent money ($10.00), date and time (3:30 PM) formatting | B | 🟨 | Shared formatters (formatDay, formatTime, formatMonth, formatPeriod) used on Today, Lessons, Horses, Money, Settings and board charges; remaining screens move over as they are touched |
+| UR-2.5 | Consistent money ($10.00), date and time (3:30 PM) formatting | B | ✅ | Shared formatters used across Today, Lessons, Horses, Money, Settings, Boarding and board charges; payment methods shown by name |
 | UR-2.6 | Remove duplicate settings and navigation destinations | B | ✅ | Invoice prefix and due days only in Billing; proration only in Boarding; Services link only in Settings |
 | UR-2.7 | Nothing appears functional unless it is | B | ⬜ | |
 | UR-2.8 | Term map: lastDayOfMonth → Last day of the month; lesson_private → Private lesson; retro → Apply to previous lessons; future → Apply to upcoming lessons; custom → Choose which lessons to cover; actuals entered → Final cost entered; reconcile → Review and confirm final costs; Opening balance → Balance carried over from before using Southern Crown (explained); Trade credit → Credit earned through work or services (explained); 1000 cents → $10.00; 15:30 → 3:30 PM | B | 🟨 | Done for board due dates, invoice statuses, lesson types, services states, lesson times; care-visit wording next |
@@ -38,13 +38,13 @@ Assignment key: **A** = current (Website Studio) · **B** = next (usability + Se
 | UR-3.2 | Every page: descriptions, examples, proper inputs, explicit Save, saved confirmation, unsaved-changes warning, "applies to future only" explanations | B | ✅ | Purpose-built fields, examples, explicit Save with change count, Undo, toast confirmation, unsaved-changes warning, "applies from now on" note; e2e-tested |
 | UR-3.3 | One authoritative location per setting (no duplicates) | B | ✅ | Engine reads invoice settings from Billing and board policy from Boarding; older copies read only as a fallback (unit-tested) |
 | UR-3.4 | My Barn: full address, private legal/business info, contacts, separate public address visibility, city-only option | B | ✅ | Street address, town/state/ZIP, public town, "print full address on invoices" and "show street address on website" switches. Legal name and contacts in the same section. |
-| UR-3.5 | Lessons & Packages: lesson/package pricing moved here; editable types, sizes, prices; explained allocation options | B | ⬜ | |
+| UR-3.5 | Lessons & Packages: lesson/package pricing moved here; editable types, sizes, prices; explained allocation options | B | ✅ | Lessons & packages links to Services I offer, where lesson types, packages (with lesson count) and board types can be added and priced with a start date; allocation choices explained in plain words |
 | UR-3.6 | Cancellation policy: none, standard choices, custom; never charges without a configured, approved policy | B | 🟨 | "No cancellation fee" is the only choice and is explained; fee options wait for Esther's policy (never charged automatically) |
 | UR-3.7 | Boarding & Training: due day (any day or last calendar day), short-month handling, current vs upcoming month, board/training types and prices, proration, horse-use credit amounts/limits/carry-forward, late payment policy, concrete examples | B | ✅ | Due in advance / during / after the month; any day 1–31 or last day, short months fall on the last day; proration on/off; late fee suggestion with grace days (never added automatically); live examples incl. February; each month keeps the policy it started with; 9 unit + 5 engine tests |
 | UR-3.8 | Billing & Payments: merged; one invoice prefix and due-date rule; financial start date explained; dollars everywhere; configurable payment methods; enabled vs unconfirmed clear; safeguards kept | B | ✅ | Merged; one prefix (validated) with example number; due days; payment-method chips; horse-use credit; records start date explained |
 | UR-3.9 | Brand & Appearance: visual color pickers, live preview, logo upload (after storage decision), invoice/document preview, secondary unconfirmed | B/C | ⬜ | Logo needs UR-10 |
 | UR-3.10 | Services I Offer: no "modules"; Not offered / Barn use only / Offer on my website, each explained; never auto-publishes; history kept | B | ✅ | Services I offer: Off · On · On + website, explained; "On + website" never publishes; prices with history and start dates |
-| UR-3.11 | Data & Backups: working exports, what each includes, how to protect records, reminders only with a real export workflow | B | ⬜ | |
+| UR-3.11 | Data & Backups: working exports, what each includes, how to protect records, reminders only with a real export workflow | B | ✅ | Full backup file and accountant spreadsheets (clients, invoices, payments, expenses), saved to the device only; "last downloaded" shown; Today reminds when a backup is older than the chosen interval |
 | UR-3.12 | My Website settings live with Website Studio | A/B | 🟨 | Studio built; settings page in B |
 
 ## 4. Navigation and everyday workflows
@@ -128,7 +128,7 @@ Assignment key: **A** = current (Website Studio) · **B** = next (usability + Se
 | ID | Requirement | Status |
 |---|---|---|
 | UR-12.1 | Test deployed experience on iPhone, Android, desktop | 🟨 iPhone/Android automated on each demo deploy; desktop checks added per feature |
-| UR-12.2 | Saves confirmed, settings persist after reload | ⬜ (B) |
+| UR-12.2 | Saves confirmed, settings persist after reload | ✅ (B) |
 | UR-12.3 | Financial accuracy, history preservation, permissions, demo isolation, performance | 🟨 existing suites; extended per feature |
 | UR-12.4 | Regression tests for corrected issues | ongoing |
 | UR-12.5 | This checklist in every progress report | ✅ |

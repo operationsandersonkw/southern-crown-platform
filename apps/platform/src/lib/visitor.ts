@@ -36,12 +36,25 @@ export async function startVisitor(): Promise<void> {
 }
 
 /** Creates the sandbox, default settings and fictional sample data. Safe to run again. */
-export async function prepareVisitorSandbox(onStep: (msg: string) => void): Promise<void> {
+// One setup at a time per page: a second call (for example, the setup screen mounting twice)
+// joins the run already in progress instead of racing it.
+let inFlight: Promise<void> | null = null;
+export function prepareVisitorSandbox(onStep: (msg: string) => void): Promise<void> {
+  if (!inFlight) inFlight = prepare(onStep).finally(() => { inFlight = null; });
+  return inFlight;
+}
+async function prepare(onStep: (msg: string) => void): Promise<void> {
   const uid = auth.currentUser!.uid;
   onStep('Opening your private demo');
   const marker = doc(db, 'visitors', uid);
   const m = await withTimeout(getDocFromServer(marker), 20000, 'Opening your demo');
-  if (!m.exists()) await withTimeout(setDoc(marker, { createdAt: serverTimestamp() }), 20000, 'Opening your demo');
+  if (!m.exists()) {
+    try { await withTimeout(setDoc(marker, { createdAt: serverTimestamp() }), 20000, 'Opening your demo'); }
+    catch (e) {
+      // Another tab may have created it a moment ago; that is fine.
+      if (!(await getDocFromServer(marker).catch(() => null))?.exists()) throw e;
+    }
+  }
   await seedConfiguration(onStep);
   const accounts = await withTimeout(getDocsFromServer(query(cref('accounts'), limit(1))), 20000, 'Checking sample data');
   if (accounts.empty) {

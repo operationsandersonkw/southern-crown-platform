@@ -28,9 +28,48 @@ export function HorsesNav() {
   return (
     <nav className="subnav" aria-label="Horses">
       <NavLink to="/horses" end className={({ isActive }) => (isActive ? 'on' : '')}>All horses</NavLink>
+      <NavLink to="/horses/feed-chart" className={({ isActive }) => (isActive ? 'on' : '')}>Feed chart</NavLink>
       {on('boarding') && <NavLink to="/boarding" className={({ isActive }) => (isActive ? 'on' : '')}>Boarding</NavLink>}
       {on('care') && <NavLink to="/care" className={({ isActive }) => (isActive ? 'on' : '')}>Farrier, vet & dental</NavLink>}
     </nav>
+  );
+}
+
+/** One page for the feed room: every active horse's feeding, medications and alerts. Prints cleanly. */
+export function FeedChart() {
+  const today = todayInBusinessTz();
+  const horses = useHorses();
+  const list = horses.sorted.filter((h) => h.status !== 'archived');
+  const meds = (h: Horse) => (h.medications ?? []).filter((m) => !m.until || m.until >= today);
+  return (
+    <Page title="Feed chart" action={<button className="btn btn-quiet btn-sm noprint" onClick={() => window.print()}>Print</button>}>
+      <div className="noprint"><HorsesNav /></div>
+      <p className="print-only feed-print-title"><strong>Feed chart</strong> · {formatDay(today, 'long')}</p>
+      {horses.loading ? <Empty>Loading…</Empty> : list.length === 0 ? <Card><Empty>No horses yet.</Empty></Card> : (
+        <div className="feed-chart-wrap">
+          <table className="feed-chart">
+            <thead><tr><th scope="col">Horse</th><th scope="col">Morning</th><th scope="col">Midday</th><th scope="col">Evening</th><th scope="col">Hay</th><th scope="col">Supplements & medications</th></tr></thead>
+            <tbody>{list.map((h) => {
+              const f = h.feeding ?? {};
+              return (
+                <tr key={h.id}>
+                  <th scope="row"><Link to={`/horses/${h.id}`}>{h.name}</Link>{h.stall ? <div className="sub">Stall {h.stall}</div> : null}</th>
+                  <td>{f.am || '—'}</td><td>{f.midday || '—'}</td><td>{f.pm || '—'}</td><td>{f.hay || '—'}</td>
+                  <td>
+                    {f.supplements && <div>{f.supplements}</div>}
+                    {meds(h).map((m, i) => <div key={i}><strong>{m.name}</strong>{m.dose ? ` ${m.dose}` : ''}{m.when ? ` · ${m.when}` : ''}</div>)}
+                    {f.notes && <div className="sub">{f.notes}</div>}
+                    {h.allergies && <div className="feed-alert">Allergies: {h.allergies}</div>}
+                    {!f.supplements && !meds(h).length && !f.notes && !h.allergies && '—'}
+                  </td>
+                </tr>
+              );
+            })}</tbody>
+          </table>
+        </div>
+      )}
+      <p className="hint noprint">Changes made on a horse's profile show here right away. Finished medications drop off automatically.</p>
+    </Page>
   );
 }
 

@@ -35,11 +35,13 @@ export function Today() {
   const careToday = care.data.filter((v) => v.date === today);
   const records = useCol<HorseRecord>(can(me, 'horses') || can(me, 'care') ? 'horseRecords' : null);
   const lateFees = useCol<{ sourceId: string }>(on('boarding') && can(me, 'finance') ? 'charges' : null, [where('sourceType', '==', 'lateFee')], 'late');
+  const backups = useDocData<{ lastBackupAt?: string | null; reminderDays?: number }>(me.role === 'owner' ? 'settings/backups' : null);
   const boardPolicy = useDocData<Record<string, unknown>>(on('boarding') ? 'settings/boarding' : null);
   const activeHorses = new Set(horses.data.filter((h) => h.status !== 'archived').map((h) => h.id));
   const reminders = careReminders(records.data, today, 30, activeHorses);
   const careDue = care.data.filter((v) => v.date < today);
 
+  const backupDue = !!backups.data?.lastBackupAt && daysBetween(backups.data.lastBackupAt, today) >= (backups.data.reminderDays ?? 30);
   const overdue = invoices.data.filter((i) => invoiceStatus(i, today) === 'overdue');
   const policy = normalizeBoarding(boardPolicy.data);
   const feeSource = (invId: string) => invId.replace(/_/g, '-');
@@ -76,14 +78,15 @@ export function Today() {
         </Card>
       )}
 
-      {(pending.data.length > 0 || overdue.length > 0 || lateCandidates.length > 0 || careDue.length > 0 || (on('boarding') && boardRun.data?.status !== 'finalized' && !boardRun.loading) || lowCredits.length > 0) && (
+      {(pending.data.length > 0 || overdue.length > 0 || lateCandidates.length > 0 || backupDue || careDue.length > 0 || (on('boarding') && boardRun.data?.status !== 'finalized' && !boardRun.loading) || lowCredits.length > 0) && (
         <Card title="Needs attention" className="attention">
           <ul className="list">
             {pending.data.length > 0 && <li><div className="grow"><div className="title">{pending.data.length} past lesson{pending.data.length > 1 ? 's' : ''} not yet completed or canceled</div></div><Link className="btn btn-quiet btn-sm" to="/lessons?view=past">Review</Link></li>}
             {overdue.length > 0 && <li><div className="grow"><div className="title">{overdue.length} overdue invoice{overdue.length > 1 ? 's' : ''}</div><div className="sub">{formatCents(overdue.reduce((t, i) => t + i.totalCents - i.paidCents - i.creditedCents, 0))} outstanding</div></div><Link className="btn btn-quiet btn-sm" to="/money">Open</Link></li>}
             {lateCandidates.map((i) => <li key={`late-${i.id}`}><div className="grow"><div className="title">Late fee suggested: {accounts.byId[i.accountId]?.name ?? 'Client'}</div><div className="sub">Board invoice {i.number} is {daysBetween(i.dueDate, today)} days past due · {formatCents(policy.lateFeeCents)}</div></div><button className="btn btn-quiet btn-sm" onClick={() => addLateFee(i)}>Add fee</button></li>)}
             {on('boarding') && !boardRun.loading && boardRun.data?.status !== 'finalized' && <li><div className="grow"><div className="title">Board for {prettyDate(`${month}-01`, { month: 'long' })} {boardRun.data ? 'is in progress' : 'has not been run'}</div><div className="sub">Due {formatDay(boardDueDate(month, normalizeBoarding(boardPolicy.data)), 'long')}</div></div><Link className="btn btn-quiet btn-sm" to="/boarding/batch">Run</Link></li>}
-            {careDue.map((v) => <li key={v.id}><div className="grow"><div className="title">Care visit with {v.providerName} ({formatDay(v.date, 'short')})</div><div className="sub">{v.status === 'planned' ? 'Enter actual amounts' : v.lines.some((l) => l.billTo === 'owner' && !l.chargeId && (l.actualCents ?? l.estimateCents) > 0) ? 'Bill the owners' : !(v.providerExpenseIds ?? []).length ? 'Pay the provider' : 'Ready to reconcile'}</div></div><Link className="btn btn-quiet btn-sm" to={`/care/${v.id}`}>Open</Link></li>)}
+            {careDue.map((v) => <li key={v.id}><div className="grow"><div className="title">Care visit with {v.providerName} ({formatDay(v.date, 'short')})</div><div className="sub">{v.status === 'planned' ? 'Enter actual amounts' : v.lines.some((l) => l.billTo === 'owner' && !l.chargeId && (l.actualCents ?? l.estimateCents) > 0) ? 'Bill the owners' : !(v.providerExpenseIds ?? []).length ? 'Pay the provider' : 'Ready to close'}</div></div><Link className="btn btn-quiet btn-sm" to={`/care/${v.id}`}>Open</Link></li>)}
+            {backupDue && <li><div className="grow"><div className="title">Time to download a backup</div><div className="sub">Last one was {formatDay(backups.data!.lastBackupAt!, 'long')}</div></div><Link className="btn btn-quiet btn-sm" to="/settings/backups">Open</Link></li>}
             {lowCredits.map((s) => <li key={s.id}><div className="grow"><div className="title">{accounts.byId[s.id]?.name}: 1 lesson credit left</div></div><Link className="btn btn-quiet btn-sm" to={`/clients/${s.id}`}>Open</Link></li>)}
           </ul>
         </Card>

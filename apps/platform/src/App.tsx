@@ -24,7 +24,7 @@ const studioLists = () => import('./screens/StudioLists');
 const Lessons = lazyNamed(lessons, 'Lessons'), LessonForm = lazyNamed(lessons, 'LessonForm');
 const Clients = lazyNamed(clients, 'Clients'), ClientForm = lazyNamed(clients, 'ClientForm');
 const ClientDetail = lazyNamed(() => import('./screens/ClientDetail'), 'ClientDetail');
-const Horses = lazyNamed(horses, 'Horses'), HorseForm = lazyNamed(horses, 'HorseForm'), HorseProfile = lazyNamed(horses, 'HorseProfile');
+const Horses = lazyNamed(horses, 'Horses'), HorseForm = lazyNamed(horses, 'HorseForm'), HorseProfile = lazyNamed(horses, 'HorseProfile'), FeedChart = lazyNamed(horses, 'FeedChart');
 const Money = lazyNamed(money, 'Money'), InvoiceView = lazyNamed(money, 'InvoiceView'), ExpenseForm = lazyNamed(money, 'ExpenseForm');
 const Boarding = lazyNamed(boarding, 'Boarding'), BoardBatch = lazyNamed(boarding, 'BoardBatch');
 const More = lazyNamed(() => import('./screens/More'), 'More');
@@ -67,6 +67,7 @@ function Main() {
           <Route path="clients/:id" element={<ClientDetail />} />
           <Route path="horses" element={<Horses />} />
           <Route path="horses/new" element={<HorseForm />} />
+          <Route path="horses/feed-chart" element={<FeedChart />} />
           <Route path="horses/:id" element={<HorseProfile />} />
           <Route path="horses/:id/edit" element={<HorseForm />} />
           <Route path="money" element={<Money />} />

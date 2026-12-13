@@ -125,7 +125,7 @@ export function BoardBatch() {
       <Card>
         <Field label="Billing month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
         <p className="hint">Board for {formatMonth(month)} is due {formatDay(boardDueDate(month, policy), 'long')} ({describeBoardingPolicy(policy).replace(/^Due /, '').toLowerCase()}{rc ? ', as set when this month was first run' : ''}). Running again never adds the same charge twice. Horse-use credits are applied automatically and never take a bill below $0.</p>
-        {run.data?.status === 'finalized' && <p className="notice">This month is finalized. Running it again only bills new or changed boarders (supplemental).</p>}
+        {run.data?.status === 'finalized' && <p className="notice">This month is finalized. Running it again only bills boarders who are new or changed since then.</p>}
       </Card>
       <Card title={`Accounts (${accountIds.length})`} action={accountIds.some((a) => !done.has(a)) && <button className="btn btn-primary btn-sm" onClick={runAll} disabled={!!batch && batch.done < batch.total}>Draft all remaining</button>}>
         {accountIds.length === 0 ? <Empty>No boarders this month.</Empty> : (

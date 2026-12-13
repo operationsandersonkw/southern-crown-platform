@@ -63,7 +63,7 @@ export function ClientDetail() {
           {on('invoices') && <button className="btn btn-primary btn-sm" onClick={() => setSheet('payment')}>Payment</button>}
           {on('lessons') && <button className="btn btn-quiet btn-sm" onClick={() => setSheet('trade')}>Trade credit</button>}
           <Link className="btn btn-quiet btn-sm" to={`/lessons/new`}>Lesson</Link>
-          <button className="btn btn-quiet btn-sm" onClick={() => setSheet('opening')}>Opening balance</button>
+          <button className="btn btn-quiet btn-sm" onClick={() => setSheet('opening')}>Starting balance</button>
           {on('invoices') && <button className="btn btn-quiet btn-sm" onClick={() => setSheet('statement')}>Statement</button>}
         </div>
       </Card>
@@ -217,7 +217,7 @@ function OpeningSheet({ accountId, onClose }: { accountId: string; onClose: () =
   const day = fin.data?.financialStartDate ?? '2027-01-01';
   const c = (v: string) => (v ? parseDollars(v) : undefined);
   return (
-    <FormSheet title="Opening balance" onClose={onClose} onSubmit={async () => {
+    <FormSheet title="Starting balance" onClose={onClose} onSubmit={async () => {
       if (await run('Record opening balance', recordOpeningBalance, { accountId, day, owedCents: c(f.owed), prepaidCents: c(f.prepaid), lessonCredits: f.lessons ? Number(f.lessons) : undefined, tradeCredits: f.trade ? Number(f.trade) : undefined, horseUseCents: c(f.horseUse), note: f.note })) onClose();
     }}>
       <p className="hint">Amounts as of {prettyDate(day, { month: 'long', day: 'numeric', year: 'numeric' })}, your financial start date. These are not counted as income or cash. Entered once per client.</p>

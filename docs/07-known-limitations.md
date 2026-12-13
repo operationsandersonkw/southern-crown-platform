@@ -60,7 +60,9 @@
 - **Sample horse pictures are drawn illustrations**, not photographs: there is no licensed photo source reachable from the build machine, and real photos need the approved storage. Every one carries a "Sample" label, and sample records say "sample". They exist only in demo data.
 - Adding photos and documents is shown but switched off until storage is connected (Assignment 5); nothing uses a temporary or public workaround.
 - Board due-date policy: a month that has already started keeps the policy it began with, so every account in that month gets the same due date. Older barns' settings are read as "during the month, last day" until saved.
-- Late fees are only *suggested* settings for now; no late fee is ever added automatically, and the reminder that shows the suggested fee on overdue board comes next.
+- Late fees are never added automatically. When the setting is on, Today suggests the fee for each board invoice past the grace period; it is added only when Esther taps "Add fee" and confirms, and it goes on the client's next invoice (category "Other").
 - Repeating lessons fill the next 8 weeks and top up when Lessons is opened. A lesson changed on its own keeps its change if the series is later changed from an earlier date.
 - Ending or changing a series marks its later scheduled lessons as canceled and hidden (lessons are never deleted, by rule). They do not appear in lists.
+- Backups are downloaded to the device (a full backup file and spreadsheets). There is no automatic or cloud backup; restoring from a backup file is not built yet.
+- New lesson types, packages and board types can be added and priced, but not renamed or deleted yet (turn them Off instead).
 - Horse records (health, rides, contacts) are barn-only. The sharing flag exists for the future owner portal, which is not built.

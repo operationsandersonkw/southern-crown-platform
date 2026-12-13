@@ -40,8 +40,13 @@ export function VisitorSetup({ onBusy }: { onBusy: (busy: boolean) => void }) {
   const run = async () => {
     if (__SCE_ENV__ === 'business') return;
     setErr(null); onBusy(true);
-    try { const v = await import('../lib/visitor'); await v.prepareVisitorSandbox(setStep); }
-    catch (e) { setErr(setupErrorMessage(e)); }
+    let last = 'Opening your private demo';
+    try { const v = await import('../lib/visitor'); await v.prepareVisitorSandbox((m) => { last = m; setStep(m); }); }
+    catch (e) {
+      const code = (e as { code?: string }).code ?? '';
+      console.error(`[demo setup] failed at "${last}": ${code} ${(e as Error).message ?? ''}`);
+      setErr(code === 'permission-denied' ? `The demo could not finish setting up (stopped at “${last}”). Tap Start over for a fresh demo.` : setupErrorMessage(e));
+    }
     finally { onBusy(false); }
   };
   useEffect(() => { if (!started.current) { started.current = true; void run(); } }, []);

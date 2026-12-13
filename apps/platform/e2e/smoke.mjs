@@ -239,14 +239,14 @@ try {
   await page.getByLabel('Biscuit: Front shoes', { exact: true }).fill('165');
   await page.getByRole('button', { name: 'Preview' }).click();
   await confirmPreview('Current amount 150.00 → 165.00');
-  await page.getByText('actuals entered').waitFor();
+  await page.getByText('Amounts entered').waitFor();
   await page.getByRole('button', { name: 'Pay provider' }).click();
   await expectValue(page.getByLabel('Amount paid', { exact: true }), '215.00');
   await page.getByRole('button', { name: 'Preview' }).click();
   await confirmPreview('Paid Smith Farrier');
-  await page.getByRole('button', { name: 'Reconcile' }).click();
+  await page.getByRole('button', { name: 'Close visit' }).click();
   await confirmPreview();
-  await page.getByText('reconciled', { exact: true }).waitFor();
+  await page.getByText('Closed', { exact: true }).waitFor();
   await page.getByRole('heading', { name: 'Farrier visit' }).waitFor();
   await shot('09a-care-reconciled');
 
@@ -262,6 +262,13 @@ try {
   await page.locator('li', { has: page.getByText('Lessons', { exact: true }) }).first().getByRole('radio', { name: 'On', exact: true }).click();
   await page.getByText('Lessons turned on').waitFor();                    // save confirmation
   await page.locator('nav.tabbar').getByRole('link', { name: 'Lessons' }).waitFor();
+  await page.getByRole('button', { name: 'Add a lesson package' }).click();
+  await page.getByLabel('Name').fill('Ten-lesson package');
+  await page.getByLabel('Price').fill('520');
+  await page.getByLabel('Lessons included').fill('10');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByText('Ten-lesson package added at $520.00').waitFor();
+  await page.getByText(/\$520\.00 · 10 lessons/).waitFor();
   await shot('09-services');
 
   S('repeating lesson: set up weekly, change one, change future, end (D62)');
@@ -325,6 +332,16 @@ try {
   await page.getByText('Boarding saved').waitFor();
   await page.reload();
   await page.getByText('Due on the 1st of the month before service.').waitFor();
+  await page.goto('http://127.0.0.1:5173/settings/backups');
+  await page.getByText('You have not downloaded a backup yet.').waitFor();
+  const [bdl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download full backup' }).click()]);
+  await bdl.saveAs(`${SHOTS}/backup.json`);
+  const backup = JSON.parse(readFileSync(`${SHOTS}/backup.json`, 'utf8'));
+  if (backup.kind !== 'southern-crown-backup' || !backup.collections.invoices?.length || !backup.collections.accounts?.length) throw new Error('Backup is missing records');
+  if (backup.skipped.length) throw new Error(`Backup skipped: ${backup.skipped.join(', ')}`);
+  await page.getByText('Backup downloaded').waitFor();
+  await page.getByText(/^Last downloaded /).waitFor();
+  await shot('09d-settings-backups');
   await page.goto('http://127.0.0.1:5173/settings');
   await page.getByRole('link', { name: /Services I offer/ }).waitFor();
   await shot('09c-settings-home');
@@ -375,6 +392,13 @@ try {
   await page.getByRole('radio', { name: 'Photos & files' }).click();
   await page.getByText('These are sample images').waitFor();
   await shot('15-horse-media');
+  await page.goto('http://127.0.0.1:5173/horses/feed-chart');
+  await page.getByText(/Allergies: Sensitive to permethrin/).waitFor();
+  await page.getByRole('cell', { name: /Omeprazole/ }).waitFor();
+  await shot('15b-feed-chart');
+  await page.goto('http://127.0.0.1:5173/horses');
+  await page.getByRole('link', { name: /Juniper/ }).click();
+  await page.getByRole('heading', { name: 'Juniper' }).waitFor();
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.getByRole('radio', { name: 'Overview' }).click();
   await page.locator('nav.sidenav').getByRole('link', { name: 'Boarding' }).waitFor();

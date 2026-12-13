@@ -129,7 +129,7 @@ const SECTIONS: Section[] = [
     ] }],
   },
   {
-    id: 'backups', title: 'Data & backups', summary: 'Backup reminder', docs: ['backups'],
+    id: 'backups', title: 'Data & backups', summary: 'Download your records, backup reminders', docs: ['backups'],
     groups: [{ fields: [
       { doc: 'backups', key: 'reminderDays', type: 'number', label: 'Remind me to download a backup every', min: 7, max: 365, suffix: 'days' },
     ] }],
@@ -239,6 +239,7 @@ function SectionForm({ s }: { s: Section }) {
       ))}
       {s.extra === 'lessons' && link('Lesson prices and packages', 'In Services I offer')}
       {s.extra === 'boarding' && link('Board types and monthly rates', 'In Services I offer')}
+      {s.id === 'backups' && <BackupCard last={live.data.backups?.lastBackupAt as string | null | undefined} />}
       <div className="savebar">
         {err && <p className="notice" role="alert">{err}</p>}
         <div className="actions" style={{ marginTop: 0 }}>
@@ -385,6 +386,7 @@ export function Services() {
   const rates = useCol<Rate>('catalogRates');
   const rateById = Object.fromEntries(rates.data.map((r) => [r.id, r]));
   const [pricing, setPricing] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
   const setState = async (path: string, state: State, name: string) => {
     try {
       await updateDoc(dref(path), { state, updatedAt: serverTimestamp(), updatedBy: me.uid, ...(state === 'disabled' ? { disabledAt: serverTimestamp() } : {}) });
@@ -405,7 +407,7 @@ export function Services() {
         ))}</ul>
       </Card>
       {kinds.filter((k) => !hiddenKinds.includes(k)).map((k) => (
-        <Card key={k} title={KIND_TITLES[k] ?? 'Other'}>
+        <Card key={k} title={KIND_TITLES[k] ?? 'Other'} action={ADDABLE[k] && me.role === 'owner' ? <button className="btn btn-quiet btn-sm" onClick={() => setAdding(k)} aria-label={`Add ${ADDABLE[k]}`}>+ Add</button> : undefined}>
           <ul className="list">{catalog.data.filter((c) => c.kind === k).sort((a, b) => a.name.localeCompare(b.name)).map((c) => {
             const v = current(rateById[c.id]);
             const upcoming = (rateById[c.id]?.priceVersions ?? []).filter((x) => x.effective > t);
@@ -421,8 +423,53 @@ export function Services() {
         </Card>
       ))}
       {hiddenKinds.length > 0 && <p className="hint">Birthday parties and photography sessions come with ready-made packages. Turn them on above to see and price them.</p>}
+      {adding && <AddServiceSheet kind={adding} onClose={() => setAdding(null)} />}
       {pricing && rateById[pricing] && <PriceSheet id={pricing} rate={rateById[pricing]!} onClose={() => setPricing(null)} />}
     </Page>
+  );
+}
+
+const ADDABLE: Record<string, string> = { lessonType: 'a lesson type', package: 'a lesson package', boardType: 'a board type' };
+const ADD_DEFAULTS: Record<string, { module: string; incomeCategoryId: string; placeholder: string }> = {
+  lessonType: { module: 'lessons', incomeCategoryId: 'lessons', placeholder: 'Semi-private lesson' },
+  package: { module: 'lessons', incomeCategoryId: 'lessonPackages', placeholder: 'Ten-lesson package' },
+  boardType: { module: 'boarding', incomeCategoryId: 'board', placeholder: 'Partial board' },
+};
+
+/** A new service with its first price. Existing services and charges are untouched. */
+function AddServiceSheet({ kind, onClose }: { kind: string; onClose: () => void }) {
+  const me = useProfile();
+  const d = ADD_DEFAULTS[kind]!;
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  const [units, setUnits] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <FormSheet title={`Add ${ADDABLE[kind]}`} submitLabel="Add" onClose={onClose} onSubmit={async () => {
+      try {
+        const n = name.trim();
+        if (!n) { setErr('Please give it a name.'); return; }
+        const cents = parseDollars(amount);
+        const u = kind === 'package' ? Number(units) : null;
+        if (kind === 'package' && (!Number.isInteger(u) || u! < 1 || u! > 100)) { setErr('Enter how many lessons are in the package (1 to 100).'); return; }
+        const id = `${kind === 'lessonType' ? 'lesson' : kind === 'package' ? 'pkg' : 'board'}_${Math.random().toString(36).slice(2, 10)}`;
+        const today = todayInBusinessTz();
+        const b = writeBatch(db);
+        b.set(dref('catalog', id), { kind, module: d.module, name: n, description: '', state: 'internal', priceVisibility: 'hidden', publicPriceText: '', incomeCategoryId: d.incomeCategoryId, units: u, unconfirmed: false, details: {}, createdBy: me.uid, createdAt: serverTimestamp() });
+        b.set(dref('catalogRates', id), { label: n, units: u, priceVersions: [{ id: `v1_${today}`, effective: today, cents }] });
+        await b.commit();
+        toast(`${n} added at ${formatCents(cents)}`);
+        onClose();
+      } catch (e) { setErr((e as Error).message); }
+    }}>
+      <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required placeholder={d.placeholder} />
+      <div className="row2">
+        <Field label={kind === 'boardType' ? 'Monthly price' : 'Price'} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required placeholder="0.00" />
+        {kind === 'package' && <Field label="Lessons included" inputMode="numeric" value={units} onChange={(e) => setUnits(e.target.value)} required placeholder="10" />}
+      </div>
+      <p className="hint">It is turned on for use in the app straight away. It is not shown on your website unless you choose “On + website” and publish.</p>
+      {err && <p className="notice">{err}</p>}
+    </FormSheet>
   );
 }
 
@@ -448,5 +495,40 @@ function PriceSheet({ id, rate, onClose }: { id: string; rate: Rate; onClose: ()
       <p className="hint">Applies to lessons, board and charges from the start date. The price shown on your website is set separately in Website Studio.</p>
       {err && <p className="notice">{err}</p>}
     </FormSheet>
+  );
+}
+
+/** Owner backup: saved to this device only. */
+function BackupCard({ last }: { last: string | null | undefined }) {
+  const me = useProfile();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const today = todayInBusinessTz();
+  const go = async (what: 'full' | 'sheets') => {
+    setErr(null); setBusy('Reading your records…');
+    try {
+      const { readAll, backupJson, spreadsheets } = await import('../lib/backup');
+      const { download } = await import('../lib/pdf');
+      const { data, skipped } = await readAll((d, t) => setBusy(`Reading your records… ${Math.round((d / t) * 100)}%`));
+      if (what === 'full') download(backupJson(data, skipped), `southern-crown-backup-${today}.json`);
+      else for (const [name, blob] of Object.entries(spreadsheets(data))) download(blob, `southern-crown-${name}-${today}.csv`);
+      await updateDoc(dref('settings/backups'), { lastBackupAt: today, updatedBy: me.uid, updatedAt: serverTimestamp() });
+      toast(what === 'full' ? 'Backup downloaded' : 'Spreadsheets downloaded');
+    } catch (e) { setErr(`Could not finish the download: ${(e as Error).message}`); } finally { setBusy(null); }
+  };
+  return (
+    <Card title="Download your records">
+      <p className="small" style={{ marginTop: 0 }}>{last ? `Last downloaded ${formatDay(last, 'long')}.` : 'You have not downloaded a backup yet.'}</p>
+      <ul className="small muted" style={{ paddingLeft: 18 }}>
+        <li><strong>Full backup</strong>: every client, horse, lesson, invoice, payment, expense and setting in one file. Keep it somewhere safe, such as your computer or a private folder.</li>
+        <li><strong>Spreadsheets</strong>: clients, invoices, payments and expenses as separate files that open in Excel, Numbers or Google Sheets. Useful for your accountant.</li>
+      </ul>
+      <p className="hint">Files are saved to this device only. Nothing is uploaded or shared. They contain private client details, so do not email them to anyone you would not trust with your records.</p>
+      {err && <p className="notice" role="alert">{err}</p>}
+      <div className="actions">
+        <button className="btn btn-primary" disabled={!!busy} onClick={() => go('full')}>{busy ?? 'Download full backup'}</button>
+        <button className="btn" disabled={!!busy} onClick={() => go('sheets')}>Download spreadsheets</button>
+      </div>
+    </Card>
   );
 }

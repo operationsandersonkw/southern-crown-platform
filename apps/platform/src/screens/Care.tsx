@@ -14,7 +14,7 @@ import { HorsesNav } from './Horses';
 import { Badge, Card, Empty, Field, Money, Page, prettyDate, Select, TextArea } from '../ui/kit';
 
 const STATUS: Record<CareVisit['status'], [string, 'neutral' | 'warn' | 'good' | 'gold']> = {
-  planned: ['planned', 'warn'], completed: ['actuals entered', 'gold'], reconciled: ['reconciled', 'good'],
+  planned: ['Planned', 'warn'], completed: ['Amounts entered', 'gold'], reconciled: ['Closed', 'good'],
 };
 const dollars = (s: string): number | null => { try { return s.trim() === '' ? null : parseDollars(s); } catch { return null; } };
 const amountOf = (l: CareLine) => l.actualCents ?? l.estimateCents;
@@ -36,7 +36,7 @@ export function Care() {
     <Page title="Farrier, vet & dental" action={<Link className="btn btn-primary btn-sm" to="/care/new">+ Visit</Link>}>
       <HorsesNav />
       <Card title="Open visits">{open.length ? <ul className="list">{open.map(row)}</ul> : <Empty>No open farrier, vet or dental visits.</Empty>}</Card>
-      {done.length > 0 && <Card title="Reconciled"><ul className="list">{done.slice(0, 30).map(row)}</ul></Card>}
+      {done.length > 0 && <Card title="Closed visits"><ul className="list">{done.slice(0, 30).map(row)}</ul></Card>}
     </Page>
   );
 }
@@ -157,8 +157,8 @@ export function CareDetail() {
     await run(`Pay ${v.providerName}`, payCareProvider, { visitId: id, datePaid: pay.datePaid, amountCents: c, method: pay.method, note: pay.note });
   };
   const reconcile = async () => {
-    if (rec.differenceCents !== 0 && !window.confirm(`Billed and paid differ by ${formatCents(Math.abs(rec.differenceCents))}. Reconcile anyway?`)) return;
-    await run('Reconcile visit', reconcileCareVisit, { visitId: id, acceptDifference: rec.differenceCents !== 0 });
+    if (rec.differenceCents !== 0 && !window.confirm(`What owners were billed and what you paid the provider differ by ${formatCents(Math.abs(rec.differenceCents))}. Close this visit anyway?`)) return;
+    await run('Close visit', reconcileCareVisit, { visitId: id, acceptDifference: rec.differenceCents !== 0 });
   };
 
   return (
@@ -170,7 +170,7 @@ export function CareDetail() {
           {unbilled.length > 0 && <button className="btn btn-primary" onClick={() => run('Bill owners', billCareVisit, { visitId: id })}>Bill owners</button>}
           <button className={unbilled.length ? 'btn btn-quiet' : 'btn btn-primary'} onClick={openActuals}>Actual amounts</button>
           <button className="btn btn-quiet" onClick={openPay}>Pay provider</button>
-          {v.status === 'completed' && !unbilled.length && (v.providerExpenseIds ?? []).length > 0 && <button className="btn btn-quiet" onClick={reconcile}>Reconcile</button>}
+          {v.status === 'completed' && !unbilled.length && (v.providerExpenseIds ?? []).length > 0 && <button className="btn btn-quiet" onClick={reconcile}>Close visit</button>}
         </div>}
       </Card>
       <Card title="Horses">
@@ -180,7 +180,7 @@ export function CareDetail() {
             <div className="right"><Money c={amountOf(l)} /><div className="sub">{l.actualCents != null ? 'actual' : 'estimate'}</div></div></li>
         ))}</ul>
       </Card>
-      <Card title="Reconciliation">
+      <Card title="Money summary">
         <dl className="kv">
           <dt>Billed to owners</dt><dd><Money c={rec.billedCents} /></dd>
           <dt>Farm's share</dt><dd><Money c={rec.farmCents} /></dd>

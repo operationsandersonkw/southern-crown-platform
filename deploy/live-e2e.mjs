@@ -67,6 +67,7 @@ for (const [name, engine, device] of runs) {
     failed = true;
     await page.screenshot({ path: `live-${name.split(' ')[0]}-failure.png`, fullPage: true }).catch(() => {});
     console.log(`Screen at failure (${page.url()}):\n${(await page.locator('body').innerText().catch(() => '')).slice(0, 1500)}`);
+    if (errors.length) console.log(`Browser errors:\n${errors.join('\n')}`);
     console.log(`FAIL ${name}: ${e.message.split('\n')[0]} ${JSON.stringify(t)}`);
   }
   await browser.close();

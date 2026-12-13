@@ -299,3 +299,22 @@ table.feed tr:first-child th, table.feed tr:first-child td { border-top: 0; }
 
 /* Allergies & restrictions: a calm but visible warning. */
 .card-alert { border-left: 4px solid #b4572e; background: #fdf6f2; }
+
+/* Feed chart */
+.feed-chart-wrap { overflow-x: auto; background: var(--card, #fff); border-radius: 14px; border: 1px solid var(--line, #e6e1d8); }
+.feed-chart { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 760px; }
+.feed-chart th, .feed-chart td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line, #e6e1d8); }
+.feed-chart thead th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #6b6359); background: #faf8f4; }
+.feed-chart tbody th { white-space: nowrap; }
+.feed-chart tbody th a { color: inherit; font-weight: 600; text-decoration: none; }
+.feed-chart .sub { font-size: 12px; color: var(--muted, #6b6359); font-weight: 400; }
+.feed-alert { color: #9a4321; font-weight: 600; font-size: 13px; margin-top: 4px; }
+.print-only { display: none; }
+@media print {
+  .noprint, header.topbar, nav.tabbar, .sidenav, .page-head .btn { display: none !important; }
+  .print-only { display: block; }
+  .feed-chart { min-width: 0; font-size: 11px; }
+  .feed-chart-wrap { border: 0; overflow: visible; }
+  .feed-chart tr { break-inside: avoid; }
+  body { background: #fff; }
+}
