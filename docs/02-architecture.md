@@ -134,6 +134,12 @@ The Firebase APIs are reachable from this environment.
 - **Offline and trusted devices:** see D37.
 - **Rules testing** covers direct SDK access with malformed, oversized, wrongly-typed, unauthorized and replayed writes, not just UI flows.
 
+**Keyless sign-in restricted to `main` (verified Dec 13).** In all three projects, the GitHub sign-in pool's
+condition accepts only this repository's `main` branch. A probe workflow on another branch was refused
+by Google in each project ("rejected by the attribute condition"). The condition applies before any
+identity is used, so it covers `deployer` and the demo's `demo-janitor` alike. The workflows also refuse
+to run anywhere but `main`.
+
 ## 12. Design system (approved Dec 12, 2026)
 The approved previews in `design/previews/` are the design system reference. There is no further mockup round; adjustments happen in the working app.
 
