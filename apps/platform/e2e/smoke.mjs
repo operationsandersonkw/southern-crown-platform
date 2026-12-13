@@ -142,7 +142,7 @@ try {
   await page.goto('http://127.0.0.1:5173/lessons/new');
   await page.getByLabel('Client', { exact: true }).selectOption({ label: 'The Parker Family' });
   await page.getByLabel('Rider', { exact: true }).selectOption({ label: 'Ava Parker' });
-  await page.getByLabel('Horse', { exact: true }).selectOption({ label: 'Biscuit (private)' });
+  await page.getByLabel('Horse', { exact: true }).selectOption({ label: 'Biscuit (privately owned)' });
   await page.getByRole('button', { name: 'Save and complete' }).click();
   await shot('03-preview-complete-lesson');
   await confirmPreview('$75.00');
@@ -262,6 +262,48 @@ try {
   await page.getByText('Lessons turned on').waitFor();                    // save confirmation
   await page.locator('nav.tabbar').getByRole('link', { name: 'Lessons' }).waitFor();
   await shot('09-services');
+
+  S('repeating lesson: set up weekly, change one, change future, end (D62)');
+  {
+    const tomorrow = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    await page.goto('http://127.0.0.1:5173/lessons/new');
+    await page.getByLabel('Client', { exact: true }).selectOption({ label: 'The Parker Family' });
+    await page.getByLabel('Rider', { exact: true }).selectOption({ label: 'Ava Parker' });
+    await page.getByLabel('Date', { exact: true }).fill(tomorrow);
+    await page.getByRole('radio', { name: 'Every week' }).click();
+    await page.getByLabel('Time', { exact: true }).fill('16:00');
+    await page.getByText(/The next eight weeks are put on the schedule/).waitFor();
+    await page.getByRole('button', { name: 'Set up repeating lesson' }).click();
+    await page.getByText(/Repeating lesson set up: [0-9]+ lessons scheduled/).waitFor();
+    await page.getByRole('radio', { name: 'Week' }).click();
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByLabel('repeating lesson').first().waitFor();
+    await shot('06a-lessons-week');
+    // Change only one occurrence.
+    await page.getByRole('button', { name: /Ava Parker, 4:00 PM/ }).first().click();
+    await page.getByText(/Every .* at 4:00 PM/).waitFor();
+    await page.getByRole('button', { name: 'Change lesson' }).click();
+    await page.getByLabel('Time', { exact: true }).fill('17:15');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByText('This lesson was changed').waitFor();
+    await page.getByRole('button', { name: /Ava Parker, 5:15 PM/ }).waitFor();
+    // Change this and future occurrences from the following week.
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByRole('button', { name: /Ava Parker, 4:00 PM/ }).first().click();
+    await page.getByRole('button', { name: 'Change lesson' }).click();
+    await page.getByRole('radio', { name: 'This and future lessons' }).click();
+    await page.getByLabel('Time', { exact: true }).fill('18:00');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByText(/Future lessons updated/).waitFor();
+    await page.getByRole('button', { name: /Ava Parker, 6:00 PM/ }).first().waitFor();
+    await page.getByRole('button', { name: /Ava Parker, 4:00 PM/ }).waitFor({ state: 'detached' });
+    // End the series.
+    await page.getByRole('button', { name: /Ava Parker, 6:00 PM/ }).first().click();
+    await page.getByRole('button', { name: 'End the repeating lesson' }).click();
+    await page.getByText(/Repeating lesson ended/).waitFor();
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByText('No lessons.').waitFor();                               // nothing left after the end
+  }
 
   S('settings: billing saved with confirmation; boarding due date configurable with live examples');
   await page.goto('http://127.0.0.1:5173/settings');

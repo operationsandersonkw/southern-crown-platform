@@ -363,3 +363,25 @@ describe('horse profiles (assignment C, D58)', () => {
     await assertSucceeds(setDoc(doc(as(OWNER), 'horses', 'hx'), { name: 'Test', sharing: 'barn' }));
   });
 });
+
+describe('recurring lessons (D62)', () => {
+  beforeEach(() => seed());
+  const series = (uid, x = {}) => ({ accountId: 'a1', riderId: 'r1', lessonTypeId: 'lesson_private', weekday: 2, time: '16:00', intervalWeeks: 1, start: '2027-01-05', end: null, status: 'active', updatedBy: uid, ...x });
+  it('lesson staff can create a valid series; bad times, intervals and end-before-start are refused', async () => {
+    await assertSucceeds(setDoc(doc(as(STAFF), 'lessonSeries', 's1'), series(STAFF)));
+    await assertFails(setDoc(doc(as(STAFF), 'lessonSeries', 's2'), series(STAFF, { time: '4pm' })));
+    await assertFails(setDoc(doc(as(STAFF), 'lessonSeries', 's2'), series(STAFF, { intervalWeeks: 3 })));
+    await assertFails(setDoc(doc(as(STAFF), 'lessonSeries', 's2'), series(STAFF, { end: '2027-01-01' })));
+    await assertFails(setDoc(doc(as(STAFF), 'lessonSeries', 's2'), series(STAFF, { amountCents: 100 })));
+    await assertFails(deleteDoc(doc(as(OWNER), 'lessonSeries', 's1')));
+  });
+  it('series lessons must use the id {seriesId}_{date}', async () => {
+    const l = { accountId: 'a1', riderId: 'r1', lessonTypeId: 'lesson_private', date: '2027-01-05', time: '16:00', status: 'scheduled', seriesId: 's1' };
+    await assertSucceeds(setDoc(doc(as(STAFF), 'lessons', 's1_2027-01-05'), l));
+    await assertFails(setDoc(doc(as(STAFF), 'lessons', 'random'), l));
+  });
+  it('a series change can never alter a completed lesson', async () => {
+    await t.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'lessons', 's1_2027-01-12'), { accountId: 'a1', status: 'completed', seriesId: 's1', date: '2027-01-12', settlement: { type: 'charge' } }));
+    await assertFails(updateDoc(doc(as(STAFF), 'lessons', 's1_2027-01-12'), { status: 'canceled', seriesRemoved: true }));
+  });
+});

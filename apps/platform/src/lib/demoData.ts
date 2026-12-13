@@ -181,6 +181,15 @@ export async function loadSampleData(progress: (msg: string) => void): Promise<v
     flush();
   }
 
+  progress('Lesson types and trainers');
+  for (const [id, name, cents] of [['lesson_semi', 'Semi-private lesson', 6500], ['lesson_group', 'Group lesson', 5000], ['lesson_short', '30-minute lesson', 4500]] as const) {
+    plainDoc('catalog', { kind: 'lessonType', module: 'lessons', name, description: 'Sample lesson type (fictional price).', state: 'internal', priceVisibility: 'hidden', publicPriceText: '', incomeCategoryId: 'lessons', units: null, unconfirmed: false, details: {} }, id);
+    plainDoc('catalogRates', { label: name, units: null, priceVersions: [{ id: 'v1', effective: '2026-01-01', cents }] }, id);
+  }
+  if (size > 400) flush();
+  batch.set(dref('settings', 'lessons'), { trainers: [{ id: 'esther', name: 'Esther' }, { id: 'assistant', name: 'Sample assistant trainer' }] }, { merge: true });
+  size++;
+
   progress('Lessons, packages and trade credit');
   const lesson = async (accountId: string, riderId: string, horseId: string, date: string, time = '') =>
     plainDoc('lessons', { accountId, riderId, horseId, lessonTypeId: 'lesson_private', date, time, notes: '', status: 'scheduled' });
@@ -205,6 +214,27 @@ export async function loadSampleData(progress: (msg: string) => void): Promise<v
   await lesson(bennett.id, bennett.riders[0]!, juniper, T, '17:00');
   await lesson(whitfield.id, whitfield.riders[1]!, maple, addDays(T, 1), '16:00');
   await lesson(okafor.id, okafor.riders[0]!, maple, addDays(T, -1), '10:00');
+
+  progress('Repeating lessons');
+  {
+    // Lily rides Pepper every week on the weekday of tomorrow, 3:30 PM, for the next eight weeks.
+    const start = addDays(T, 1);
+    const seriesId = newId().slice(0, 20);
+    const s0 = { accountId: whitfield.id, riderId: whitfield.riders[0]!, horseId: pepper, lessonTypeId: 'lesson_private', trainerId: 'esther', weekday: new Date(`${start}T12:00:00Z`).getUTCDay(), time: '15:30', intervalWeeks: 1, start, end: null, notes: '', status: 'active', updatedBy: uid };
+    plainDoc('lessonSeries', s0, seriesId);
+    for (let i = 0; i < 8; i++) {
+      const date = addDays(start, i * 7);
+      plainDoc('lessons', { accountId: s0.accountId, riderId: s0.riderId, horseId: pepper, lessonTypeId: 'lesson_private', trainerId: 'esther', date, time: '15:30', notes: '', status: 'scheduled', seriesId }, `${seriesId}_${date}`);
+    }
+    // Ada's group lesson every other Saturday-ish, with the assistant trainer.
+    const start2 = addDays(T, 3);
+    const series2 = newId().slice(0, 20);
+    plainDoc('lessonSeries', { ...s0, accountId: okafor.id, riderId: okafor.riders[0]!, horseId: maple, lessonTypeId: 'lesson_group', trainerId: 'assistant', weekday: new Date(`${start2}T12:00:00Z`).getUTCDay(), time: '10:00', intervalWeeks: 2, start: start2 }, series2);
+    for (let i = 0; i < 4; i++) {
+      const date = addDays(start2, i * 14);
+      plainDoc('lessons', { accountId: okafor.id, riderId: okafor.riders[0]!, horseId: maple, lessonTypeId: 'lesson_group', trainerId: 'assistant', date, time: '10:00', notes: '', status: 'scheduled', seriesId: series2 }, `${series2}_${date}`);
+    }
+  }
 
   progress('Monthly board');
   for (const acc of [delgado.id, hayes.id]) await run(runBoardForAccount, { month: T.slice(0, 7), accountId: acc });

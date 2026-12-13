@@ -22,7 +22,7 @@ type Opt = { value: string; label: string; hint?: string };
 type Docs = Record<string, Record<string, unknown>>;
 type FieldSpec = {
   doc: string; key: string; label: string; hint?: string;
-  type: 'text' | 'textarea' | 'toggle' | 'money' | 'number' | 'choice' | 'select' | 'color' | 'date' | 'payments';
+  type: 'text' | 'textarea' | 'toggle' | 'money' | 'number' | 'choice' | 'select' | 'color' | 'date' | 'payments' | 'names';
   options?: Opt[]; min?: number; max?: number; suffix?: string; placeholder?: string;
   showIf?: (v: Docs) => boolean;
 };
@@ -48,6 +48,7 @@ const SECTIONS: Section[] = [
     id: 'lessons', title: 'Lessons & packages', summary: 'Default lesson, package credits, cancellations', docs: ['lessons'], financial: true, extra: 'lessons',
     groups: [{ fields: [
       { doc: 'lessons', key: 'defaultLessonTypeId', type: 'select', label: 'Default lesson type', hint: 'Pre-selected when you schedule a lesson.' },
+      { doc: 'lessons', key: 'trainers', type: 'names', label: 'Trainers', hint: 'Choose a trainer for each lesson. Leave empty if you teach every lesson yourself.' },
       { doc: 'lessons', key: 'retroDefault', type: 'choice', label: 'When a package is bought after unpaid lessons', options: [
         { value: 'retro', label: 'Use the package for those lessons first', hint: 'Unpaid lessons are paid from the new credits.' },
         { value: 'future', label: 'Save the package for future lessons', hint: 'Unpaid lessons stay on the bill.' },
@@ -317,9 +318,26 @@ function SettingField(props: { f: FieldSpec; value: unknown; options: Opt[]; sug
         <div className="chips">{arr.map((m, i) => <label key={m.id} className={`chip${m.enabled ? ' on' : ''}`}><input type="checkbox" checked={m.enabled} onChange={(e) => onChange(arr.map((x, j) => (j === i ? { ...x, enabled: e.target.checked } : x)))} />{m.name}</label>)}</div>
         {hint}</fieldset>;
     }
+    case 'names':
+      return <NamesField id={id} name={name} hint={hint} value={(Array.isArray(value) ? value : []) as { id: string; name: string }[]} onChange={onChange} />;
     default:
       return wrap(<input {...common} value={String(value ?? '')} placeholder={f.placeholder} maxLength={200} onChange={(e) => onChange(e.target.value)} />);
   }
+}
+
+function NamesField({ id, name, hint, value, onChange }: { id: string; name: ReactNode; hint: ReactNode; value: { id: string; name: string }[]; onChange: (v: unknown) => void }) {
+  const [text, setText] = useState('');
+  const add = () => {
+    const n = text.trim();
+    if (!n || value.some((x) => x.name.toLowerCase() === n.toLowerCase())) return;
+    const slug = n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'trainer';
+    onChange([...value, { id: value.some((x) => x.id === slug) ? `${slug}-${value.length + 1}` : slug, name: n }]);
+    setText('');
+  };
+  return <div className="field"><label className="field-label" htmlFor={id}>{name}</label>
+    {value.length > 0 && <div className="chips" style={{ marginBottom: 8 }}>{value.map((x) => <span key={x.id} className="chip on">{x.name}<button type="button" className="chip-x" aria-label={`Remove ${x.name}`} onClick={() => onChange(value.filter((y) => y.id !== x.id))}>×</button></span>)}</div>}
+    <span className="inline-input"><input id={id} value={text} maxLength={60} placeholder="Add a name" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} /><button type="button" className="btn btn-quiet btn-sm" onClick={add}>Add</button></span>
+    {hint}</div>;
 }
 
 function MoneyField({ id, name, cents, hint, onChange }: { id: string; name: ReactNode; cents: number; hint?: string; onChange: (v: number) => void }) {

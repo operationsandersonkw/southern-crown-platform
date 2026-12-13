@@ -36,6 +36,7 @@ export function useCol<T>(path: string | null, constraints: QueryConstraint[] = 
   const [s, set] = useState<Live<Row<T>[]>>({ data: [], loading: !!path, error: null });
   useEffect(() => {
     if (!path) { set({ data: [], loading: false, error: null }); return; }
+    set((cur) => (cur.data.length || !cur.loading ? { data: [], loading: true, error: null } : cur));   // never show the previous query's rows
     return onSnapshot(query(cref(path), ...constraints), (snap) => set({ data: snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Row<T>), loading: false, error: null }),
       (e) => set({ data: [], loading: false, error: e.code === 'permission-denied' ? 'You do not have access to this.' : e.message }));
     // eslint-disable-next-line react-hooks/exhaustive-deps

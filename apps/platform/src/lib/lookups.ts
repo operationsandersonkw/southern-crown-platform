@@ -20,7 +20,7 @@ export interface Horse {
 }
 export interface CatalogItem { kind: string; module: string; name: string; description?: string; state: 'disabled' | 'internal' | 'public'; units?: number | null; unconfirmed?: boolean; priceVisibility?: string; publicPriceText?: string; incomeCategoryId?: string }
 export interface Summary { receivableCents?: number; unallocatedCents?: number; unappliedCreditCents?: number; lessonCredits?: number; boardCreditCents?: number }
-export interface LessonDoc { date: string; time?: string; lessonTypeId: string; accountId: string; riderId: string; horseId?: string | null; status: string; notes?: string; settlement?: { type: string } }
+export interface LessonDoc { date: string; time?: string; lessonTypeId: string; accountId: string; riderId: string; horseId?: string | null; status: string; notes?: string; settlement?: { type: string }; seriesId?: string; seriesException?: boolean; seriesRemoved?: boolean; trainerId?: string | null }
 
 export function useAccounts() {
   const a = useCol<Account>('accounts');
