@@ -51,3 +51,7 @@
 - At most 8 announcements and 8 quotes appear in one section (the public site's limit); the newest announcements are chosen first.
 - Quotes typed into a Testimonials section before this change are ignored; quotes now come only from the Testimonials list.
 - Open item (storage test, iPhone engine): in one automated run, "Start over" stalled after the Google window had been opened and closed in the same tab. The live test now runs the storage check in its own tab and passes; Katie's iPhone test should note whether Start over works after using the storage test. Demo-only; investigated if it shows up on a real phone.
+
+## Demo cleanup (Dec 13)
+- Active: daily at 3:17 am Eastern (08:17 UTC). First dry run passed Dec 13 (0 to delete; the oldest visitor demos are from Dec 12). The first real deletions are expected around Dec 19–20, once demos pass 7 days unused.
+- New Google permissions can take a few minutes to apply: the first dry run right after setup was refused and passed on retry five minutes later.

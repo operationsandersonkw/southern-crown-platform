@@ -200,7 +200,9 @@ https://console.firebase.google.com → **sce-demo-2026** → **Firestore Databa
 - ✅ **Demo environment marker** fixed by Katie (Dec 13): `settings/environment` with `kind: demo`. Claude verified it from outside.
 - ✅ **Anonymous sign-in** switched on in the demo project only (Dec 13). Claude verified a visitor sign-in works.
 
-**Daily demo cleanup: one-time access step.** The cleanup is automatic and already scheduled; it needs a
+✅ **Daily demo cleanup set up by Katie (Dec 13).** First dry run passed the same day (signed in; nothing old enough to delete yet); daily runs at 3:17 am Eastern are on.
+
+**Daily demo cleanup: one-time access step (done; kept for reference).** The cleanup is automatic and already scheduled; it needs a
 demo-only keyless identity that only the project owner can create. In **Google Cloud Shell**, signed in as
 the custodian account with `sce-demo-2026` selected, paste this whole block. It needs no copy of the
 repository; it is the same as `deploy/setup-janitor.sh`, and it stops without changing anything if the
