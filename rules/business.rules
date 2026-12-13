@@ -170,8 +170,63 @@ service cloud.firestore {
     }
     match /horses/{id} {
       allow read: if isUser();
-      allow create, update: if can('horses');
+      allow create, update: if can('horses')
+        && request.resource.data.get('sharing', 'barn') in ['barn','owner']
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60;
       allow delete: if false;
+    }
+    // ---------- horse profiles (assignment C, D58) ----------
+    // Health and care history. Barn-only unless shared; never money (charges come from care visits).
+    match /horseRecords/{id} {
+      allow read: if canAny(['horses','care']);
+      allow create, update: if canAny(['horses','care']) && validHorseRecord(request.resource.data);
+      allow delete: if isOwner();
+    }
+    function optDay(d, k) { return !(k in d) || d[k] == null || isDay(d[k]); }
+    function optStr(d, k, max) { return !(k in d) || str(d[k], max); }
+    function validHorseRecord(d) {
+      return d.keys().hasOnly(['horseId','kind','date','title','provider','notes','nextDue','sharing','files','sample','careVisitId','updatedAt','updatedBy','createdAt','createdBy'])
+        && str(d.horseId, 60) && d.horseId.size() > 0
+        && d.kind in ['vaccination','coggins','vet','dental','farrier','deworming','other']
+        && isDay(d.date) && str(d.title, 120) && d.title.size() > 0
+        && optStr(d, 'provider', 120) && optStr(d, 'notes', 2000) && optDay(d, 'nextDue')
+        && d.sharing in ['barn','owner']
+        && (!('files' in d) || (d.files is list && d.files.size() <= 20))
+        && d.updatedBy == request.auth.uid;
+    }
+    // Training and ride log.
+    match /rideLogs/{id} {
+      allow read: if canAny(['horses','lessons']);
+      allow create, update: if canAny(['horses','lessons']) && validRideLog(request.resource.data);
+      allow delete: if isOwner();
+    }
+    function validRideLog(d) {
+      return d.keys().hasOnly(['horseId','date','kind','rider','minutes','notes','rating','sharing','sample','lessonId','updatedAt','updatedBy','createdAt','createdBy'])
+        && str(d.horseId, 60) && d.horseId.size() > 0 && isDay(d.date)
+        && d.kind in ['ride','lesson','training','groundwork','lunge','hack','show']
+        && optStr(d, 'rider', 80) && optStr(d, 'notes', 2000)
+        && (!('minutes' in d) || d.minutes == null || (d.minutes is int && d.minutes >= 0 && d.minutes <= 600))
+        && (!('rating' in d) || d.rating == null || (d.rating is int && d.rating >= 1 && d.rating <= 5))
+        && d.sharing in ['barn','owner']
+        && d.updatedBy == request.auth.uid;
+    }
+    // Who is connected to a horse (owner, co-owner, lessee, authorized person), separate from
+    // billing ownership (horses.ownerAccountId) and from any future portal sign-in (portalUsers).
+    match /horseAccess/{id} {
+      allow read: if canAny(['horses','care','finance','lessons']);
+      allow create, update: if can('horses') && validHorseAccess(id, request.resource.data);
+      allow delete: if isOwner();
+    }
+    function validHorseAccess(id, d) {
+      return d.keys().hasOnly(['horseId','accountId','role','start','end','emergencyContact','notes','updatedAt','updatedBy'])
+        && id == d.horseId + '_' + d.accountId
+        && d.role in ['owner','co_owner','lessee','authorized']
+        && optDay(d, 'start') && optDay(d, 'end')
+        && (!('emergencyContact' in d) || d.emergencyContact == null
+            || (d.emergencyContact is map && d.emergencyContact.keys().hasOnly(['name','phone','relation'])
+                && optStr(d.emergencyContact, 'name', 80) && optStr(d.emergencyContact, 'phone', 40) && optStr(d.emergencyContact, 'relation', 40)))
+        && optStr(d, 'notes', 500)
+        && d.updatedBy == request.auth.uid;
     }
     match /careNotes/{id} {
       allow read, create, update: if canAny(['horses','care']);

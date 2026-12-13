@@ -82,12 +82,93 @@ export async function loadSampleData(progress: (msg: string) => void): Promise<v
   const hayes = await account('Caroline Hayes', 'individual', 'Caroline Hayes', []);
 
   progress('Horses');
-  const horse = async (name: string, classifications: string[], ownerAccountId: string | null, creditEligible = false) =>
-    plainDoc('horses', { name, classifications, ownerAccountId, lessonUse: { eligible: true, creditEligible, compensationCentsOverride: null }, careNotes: '', status: 'active' });
-  const pepper = await horse('Pepper', ['farm', 'lesson', 'pony'], null);
-  const maple = await horse('Maple', ['farm', 'lesson'], null);
-  const juniper = await horse('Juniper', ['private'], delgado.id, true);
-  const admiral = await horse('Admiral', ['private'], hayes.id);
+  type Pic = { coat: string; scene: number; blaze?: boolean };
+  const galleryOf = (name: string, p: Pic) => [
+    { sample: { ...p, scene: 0 }, caption: `${name} in the field` }, { sample: { ...p, scene: 1 }, caption: 'Morning turnout' },
+    { sample: { ...p, scene: 2 }, caption: 'After the lesson' }, { sample: { ...p, scene: 3 }, caption: 'In the arena' },
+  ];
+  const horse = async (name: string, classifications: string[], ownerAccountId: string | null, creditEligible: boolean, profile: Record<string, unknown> & { pic: Pic }) => {
+    const { pic, ...rest } = profile;
+    return plainDoc('horses', {
+      name, classifications, ownerAccountId, lessonUse: { eligible: classifications.includes('lesson') || creditEligible, creditEligible, compensationCentsOverride: null }, careNotes: '', status: 'active', sharing: 'barn',
+      photo: { sample: pic }, gallery: galleryOf(name, pic), ...rest,
+    });
+  };
+  const pepper = await horse('Pepper', ['farm', 'lesson', 'pony'], null, false, {
+    pic: { coat: 'grey', scene: 1 }, barnName: 'Pep', breed: 'Welsh Pony cross', coat: 'grey', color: 'Dapple grey', sex: 'gelding', birthYear: Number(T.slice(0, 4)) - 16, heightHands: 13, heightInches: 2, markings: 'None',
+    stall: '2', turnout: 'Pony paddock, mornings', turnoutNotes: 'Grazing muzzle on in spring and fall. Goes out with Maple.',
+    feeding: { am: '1 qt ration balancer', pm: '1 qt ration balancer', hay: '2 flakes, morning and night', supplements: 'Joint supplement (AM)', notes: 'Easy keeper. No sweet feed.' },
+    vet: { name: 'Sample Equine Vet', phone: '(555) 010-2000' }, farrier: { name: 'Sample Farrier Co.', phone: '(555) 010-3000' },
+    emergencyNotes: 'Farm horse: Esther approves all treatment.', documents: [{ name: 'Coggins certificate', kind: 'Coggins', date: addDays(T, -353), sample: true }],
+  });
+  const maple = await horse('Maple', ['farm', 'lesson'], null, false, {
+    pic: { coat: 'chestnut', scene: 0, blaze: true }, breed: 'Quarter Horse', coat: 'chestnut', color: 'Chestnut', sex: 'mare', birthYear: Number(T.slice(0, 4)) - 14, heightHands: 15, heightInches: 1, markings: 'Blaze, two hind socks',
+    stall: '3', turnout: 'Front pasture, days', feeding: { am: '2 qt senior feed', pm: '2 qt senior feed', hay: 'Free-choice round bale in pasture' },
+    vet: { name: 'Sample Equine Vet', phone: '(555) 010-2000' }, farrier: { name: 'Sample Farrier Co.', phone: '(555) 010-3000' },
+    documents: [{ name: 'Coggins certificate', kind: 'Coggins', date: addDays(T, -120), sample: true }],
+  });
+  const juniper = await horse('Juniper', ['private'], delgado.id, true, {
+    pic: { coat: 'bay', scene: 2, blaze: true }, barnName: 'June', breed: 'Thoroughbred', coat: 'bay', color: 'Bay', sex: 'mare', birthYear: Number(T.slice(0, 4)) - 11, heightHands: 16, heightInches: 0, markings: 'Star and snip',
+    stall: '5', turnout: 'Back field, overnight in summer', turnoutNotes: 'Wears bell boots for turnout.',
+    feeding: { am: '3 qt performance feed', midday: 'Small hay net', pm: '3 qt performance feed', hay: '3 flakes orchard grass', supplements: 'Electrolytes in summer, hoof supplement', notes: 'Soak hay if coughing.' },
+    medications: [{ name: 'Omeprazole', dose: '1 tube', when: 'Morning, before feed', until: addDays(T, 18), notes: 'Course for stomach ulcers' }],
+    vet: { name: 'Sample Equine Vet', phone: '(555) 010-2000' }, farrier: { name: 'Sample Farrier Co.', phone: '(555) 010-3000' },
+    emergencyNotes: 'Call Sophie first. She approves treatment up to $1,500; insured (sample).',
+    documents: [{ name: 'Coggins certificate', kind: 'Coggins', date: addDays(T, -200), sample: true }, { name: 'Registration papers', kind: 'Registration', sample: true }],
+  });
+  const admiral = await horse('Admiral', ['private'], hayes.id, false, {
+    pic: { coat: 'black', scene: 3 }, breed: 'Warmblood', coat: 'black', color: 'Black', sex: 'gelding', birthYear: Number(T.slice(0, 4)) - 9, heightHands: 16, heightInches: 3, markings: 'Small star',
+    stall: '6', turnout: 'Individual turnout, afternoons', turnoutNotes: 'Turn out alone; kicks at new horses.',
+    feeding: { am: '2 qt low-starch feed', pm: '2 qt low-starch feed', hay: '3 flakes timothy', supplements: 'Magnesium' },
+    vet: { name: 'Sample Equine Vet', phone: '(555) 010-2000' }, farrier: { name: 'Sample Farrier Co.', phone: '(555) 010-3000' },
+    documents: [{ name: 'Pre-purchase exam', kind: 'Vet report', date: addDays(T, -400), sample: true }],
+  });
+
+  progress('Horse records');
+  const rec = (horseId: string, kind: string, date: string, title: string, nextDue: string | null, provider = 'Sample Equine Vet', notes = '') =>
+    plainDoc('horseRecords', { horseId, kind, date, title, provider, notes, nextDue, sharing: 'barn', updatedBy: uid });
+  // Pepper: Coggins about to expire (shows on Today).
+  rec(pepper, 'coggins', addDays(T, -353), 'Coggins test', addDays(T, 12), 'Sample Equine Vet', 'Negative.');
+  rec(pepper, 'vaccination', addDays(T, -200), 'Rabies', addDays(T, 165));
+  rec(pepper, 'vaccination', addDays(T, -200), 'Eastern/Western encephalitis + tetanus (EWT)', addDays(T, 165));
+  rec(pepper, 'dental', addDays(T, -150), 'Teeth floated', addDays(T, 215), 'Sample Equine Dentist');
+  rec(pepper, 'farrier', addDays(T, -6), 'Trim', addDays(T, 36), 'Sample Farrier Co.');
+  // Maple: all current.
+  rec(maple, 'coggins', addDays(T, -120), 'Coggins test', addDays(T, 245));
+  rec(maple, 'vaccination', addDays(T, -90), 'Rabies', addDays(T, 275));
+  rec(maple, 'vaccination', addDays(T, -90), 'West Nile', addDays(T, 275));
+  rec(maple, 'deworming', addDays(T, -40), 'Fecal egg count: low shedder', addDays(T, 140), 'Sample Equine Vet');
+  // Juniper: farrier due soon, vet history.
+  rec(juniper, 'coggins', addDays(T, -200), 'Coggins test', addDays(T, 165));
+  rec(juniper, 'vaccination', addDays(T, -60), 'Flu/Rhino', addDays(T, 120));
+  rec(juniper, 'vaccination', addDays(T, -300), 'Rabies', addDays(T, 65));
+  rec(juniper, 'vet', addDays(T, -25), 'Gastroscopy: mild ulcers', null, 'Sample Equine Vet', 'Started omeprazole for 28 days.');
+  rec(juniper, 'farrier', addDays(T, -34), 'Front shoes', addDays(T, 8), 'Sample Farrier Co.');
+  // Admiral: rabies overdue (shows on Today).
+  rec(admiral, 'coggins', addDays(T, -80), 'Coggins test', addDays(T, 285));
+  rec(admiral, 'vaccination', addDays(T, -370), 'Rabies', addDays(T, -5));
+  rec(admiral, 'dental', addDays(T, -380), 'Teeth floated', addDays(T, -15), 'Sample Equine Dentist');
+  rec(admiral, 'vet', addDays(T, -45), 'Lameness check, left fore', null, 'Sample Equine Vet', 'Sound on recheck. Back to full work.');
+
+  progress('Ride log');
+  const ride = (horseId: string, d: number, kind: string, rider: string, minutes: number, notes: string, rating: number | null = null) =>
+    plainDoc('rideLogs', { horseId, date: addDays(T, d), kind, rider, minutes, notes, rating, sharing: 'barn', updatedBy: uid });
+  ride(juniper, -1, 'training', 'Esther', 45, 'Flatwork: transitions within the trot, long and low to finish. Soft in the bridle.', 5);
+  ride(juniper, -4, 'training', 'Esther', 40, 'Small grid, two strides. Rushed the first time, settled after.', 4);
+  ride(juniper, -8, 'hack', 'Sophie (owner)', 30, 'Easy walk around the property.', 4);
+  ride(admiral, -2, 'groundwork', 'Esther', 25, 'Lunged in side reins. Even on both leads.', 4);
+  ride(admiral, -6, 'training', 'Esther', 45, 'First ride back after the lameness check. Walk and trot only.', 3);
+  ride(maple, -3, 'ride', 'Esther', 30, 'Schooling ride before lessons. Quiet.', 5);
+
+  progress('Owners and contacts');
+  const access = (horseId: string, accountId: string, role: string, emergencyContact: Record<string, string> | null) => {
+    if (size > 400) flush();
+    batch.set(dref('horseAccess', `${horseId}_${accountId}`), { horseId, accountId, role, start: monthStart(T, 2), end: null, emergencyContact, updatedAt: serverTimestamp(), updatedBy: uid });
+    size++;
+  };
+  access(juniper, delgado.id, 'owner', { name: 'Marco Delgado', phone: '(555) 010-4100', relation: 'Spouse' });
+  access(admiral, hayes.id, 'owner', { name: 'Caroline Hayes', phone: '(555) 010-4200', relation: 'Owner' });
+  access(maple, okafor.id, 'lessee', { name: 'Chidi Okafor', phone: '(555) 010-4300', relation: 'Parent' });
 
   progress('Board terms');
   for (const [horseId, accountId] of [[juniper, delgado.id], [admiral, hayes.id]] as const) {

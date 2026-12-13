@@ -5,3 +5,4 @@ export * from './engine';
 export * from './seeds';
 export * from './boardingPolicy';
 export * from './format';
+export * from './horseRecords';

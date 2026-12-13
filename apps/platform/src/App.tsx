@@ -10,8 +10,8 @@ import { Today } from './screens/Today';
 
 // Screens other than Today load on first visit, so the app opens with less to download.
 // Each tab is small; after the first visit it is cached by the service worker.
-const lazyNamed = <M extends Record<string, ComponentType>>(load: () => Promise<M>, name: keyof M) =>
-  lazy(() => load().then((m) => ({ default: m[name] as ComponentType })));
+const lazyNamed = <M,>(load: () => Promise<M>, name: keyof M) =>
+  lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType })));
 const lessons = () => import('./screens/Lessons');
 const clients = () => import('./screens/Clients');
 const horses = () => import('./screens/Horses');
@@ -24,7 +24,7 @@ const studioLists = () => import('./screens/StudioLists');
 const Lessons = lazyNamed(lessons, 'Lessons'), LessonForm = lazyNamed(lessons, 'LessonForm');
 const Clients = lazyNamed(clients, 'Clients'), ClientForm = lazyNamed(clients, 'ClientForm');
 const ClientDetail = lazyNamed(() => import('./screens/ClientDetail'), 'ClientDetail');
-const Horses = lazyNamed(horses, 'Horses'), HorseForm = lazyNamed(horses, 'HorseForm');
+const Horses = lazyNamed(horses, 'Horses'), HorseForm = lazyNamed(horses, 'HorseForm'), HorseProfile = lazyNamed(horses, 'HorseProfile');
 const Money = lazyNamed(money, 'Money'), InvoiceView = lazyNamed(money, 'InvoiceView'), ExpenseForm = lazyNamed(money, 'ExpenseForm');
 const Boarding = lazyNamed(boarding, 'Boarding'), BoardBatch = lazyNamed(boarding, 'BoardBatch');
 const More = lazyNamed(() => import('./screens/More'), 'More');
@@ -36,7 +36,7 @@ const StudioHome = lazyNamed(studio, 'StudioHome'), StudioPage = lazyNamed(studi
 const StorageLab = __SCE_ENV__ !== 'business' ? lazyNamed(() => import('./screens/StorageLab'), 'StorageLab') : () => null;
 const SettingsHome = lazyNamed(settings, 'SettingsHome'), Services = lazyNamed(settings, 'Services'), SettingsSection = lazyNamed(settings, 'SettingsSection');
 // Warm the main tabs in the background once the app is idle (no wait when tapped).
-const prefetch = () => { void lessons(); void clients(); void money(); void import('./screens/More'); void import('./screens/ClientDetail'); };
+const prefetch = () => { void lessons(); void clients(); void money(); void horses(); void import('./screens/More'); void import('./screens/ClientDetail'); };
 
 function Ready() {
   const me = useProfile();
@@ -67,7 +67,8 @@ function Main() {
           <Route path="clients/:id" element={<ClientDetail />} />
           <Route path="horses" element={<Horses />} />
           <Route path="horses/new" element={<HorseForm />} />
-          <Route path="horses/:id" element={<HorseForm />} />
+          <Route path="horses/:id" element={<HorseProfile />} />
+          <Route path="horses/:id/edit" element={<HorseForm />} />
           <Route path="money" element={<Money />} />
           <Route path="money/invoice/:id" element={<InvoiceView />} />
           <Route path="money/expense" element={<ExpenseForm />} />

@@ -9,6 +9,7 @@ import { useCommand } from '../lib/commands';
 import { useCol, useDocData, newId } from '../lib/data';
 import { useAccounts, useCatalog, useHorses } from '../lib/lookups';
 import { FormSheet } from '../ui/FormSheet';
+import { HorsesNav } from './Horses';
 import { Badge, Card, Empty, Field, Money, Page, prettyDate, Select, TextArea } from '../ui/kit';
 
 const STATUS: Record<CareVisit['status'], [string, 'neutral' | 'warn' | 'good' | 'gold']> = {
@@ -31,7 +32,8 @@ export function Care() {
     </Link></li>
   );
   return (
-    <Page title="Horse care" back="/more" action={<Link className="btn btn-primary btn-sm" to="/care/new">+ Visit</Link>}>
+    <Page title="Farrier, vet & dental" action={<Link className="btn btn-primary btn-sm" to="/care/new">+ Visit</Link>}>
+      <HorsesNav />
       <Card title="Open visits">{open.length ? <ul className="list">{open.map(row)}</ul> : <Empty>No open farrier, vet or dental visits.</Empty>}</Card>
       {done.length > 0 && <Card title="Reconciled"><ul className="list">{done.slice(0, 30).map(row)}</ul></Card>}
     </Page>

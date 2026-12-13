@@ -10,6 +10,7 @@ import { useCommand } from '../lib/commands';
 import { useAccounts, useCatalog, useHorses } from '../lib/lookups';
 import { Badge, Card, Empty, Field, Page, prettyDate, Select } from '../ui/kit';
 import { FormSheet } from '../ui/FormSheet';
+import { HorsesNav } from './Horses';
 
 type Asg = Row<BoardAssignment & { notes?: string }>;
 
@@ -25,7 +26,8 @@ export function Boarding() {
   const ended = asg.data.filter((a) => a.end && a.end < today);
   const rate = (a: BoardAssignment) => (a.rateCentsOverride != null ? `${formatCents(a.rateCentsOverride)} custom` : types.byId[a.boardTypeId]?.name ?? a.boardTypeId);
   return (
-    <Page title="Boarding" back="/more" action={<button className="btn btn-primary btn-sm" onClick={() => setEditing('new')}>+ Boarder</button>}>
+    <Page title="Boarding" action={<button className="btn btn-primary btn-sm" onClick={() => setEditing('new')}>+ Boarder</button>}>
+      <HorsesNav />
       <Link className="btn btn-secondary btn-block" to="/boarding/batch" style={{ marginBottom: 14 }}>Monthly board billing</Link>
       <Card title="Current boarders">
         {active.length === 0 ? <Empty>No horses boarding yet.</Empty> : <ul className="list">{active.map((a) => (

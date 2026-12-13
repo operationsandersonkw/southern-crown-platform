@@ -328,3 +328,38 @@ describe('website announcements and testimonials (Website Studio stage 3)', () =
     await assertSucceeds(deleteDoc(doc(as(OWNER), 'siteTestimonials', 'q1')));
   });
 });
+
+describe('horse profiles (assignment C, D58)', () => {
+  beforeEach(() => seed());
+  const rec = (uid, x = {}) => ({ horseId: 'h1', kind: 'coggins', date: '2026-12-01', title: 'Coggins', nextDue: '2027-12-01', sharing: 'barn', updatedBy: uid, ...x });
+  it('owner records a Coggins test; barn-only by default; staff without horse or care access cannot read it', async () => {
+    await assertSucceeds(setDoc(doc(as(OWNER), 'horseRecords', 'r1'), rec(OWNER)));
+    await assertFails(getDoc(doc(as(STAFF), 'horseRecords', 'r1')));
+    await assertFails(getDoc(doc(as(STRANGER), 'horseRecords', 'r1')));
+  });
+  it('rejects malformed records, unknown sharing and records attributed to someone else', async () => {
+    await assertFails(setDoc(doc(as(OWNER), 'horseRecords', 'r2'), rec(OWNER, { sharing: 'public' })));
+    await assertFails(setDoc(doc(as(OWNER), 'horseRecords', 'r2'), rec(OWNER, { kind: 'surgery' })));
+    await assertFails(setDoc(doc(as(OWNER), 'horseRecords', 'r2'), rec(OWNER, { date: 'yesterday' })));
+    await assertFails(setDoc(doc(as(OWNER), 'horseRecords', 'r2'), rec(OWNER, { amountCents: 5000 })));
+    await assertFails(setDoc(doc(as(OWNER), 'horseRecords', 'r2'), rec(STAFF)));
+  });
+  it('ride logs: lesson staff can log a ride; ratings and minutes are checked', async () => {
+    const log = (x = {}) => ({ horseId: 'h1', date: '2026-12-01', kind: 'ride', rider: 'Esther', minutes: 45, sharing: 'barn', updatedBy: STAFF, ...x });
+    await assertSucceeds(setDoc(doc(as(STAFF), 'rideLogs', 'g1'), log()));
+    await assertFails(setDoc(doc(as(STAFF), 'rideLogs', 'g2'), log({ minutes: 9999 })));
+    await assertFails(setDoc(doc(as(STAFF), 'rideLogs', 'g2'), log({ rating: 9 })));
+    await assertFails(deleteDoc(doc(as(STAFF), 'rideLogs', 'g1')));
+  });
+  it('horse access: id must match horse and account; roles are fixed; only horse managers write', async () => {
+    const acc = (uid, x = {}) => ({ horseId: 'h1', accountId: 'a1', role: 'owner', emergencyContact: { name: 'Pat', phone: '555-0100', relation: 'Spouse' }, updatedBy: uid, ...x });
+    await assertSucceeds(setDoc(doc(as(OWNER), 'horseAccess', 'h1_a1'), acc(OWNER)));
+    await assertFails(setDoc(doc(as(OWNER), 'horseAccess', 'h1_a2'), acc(OWNER)));
+    await assertFails(setDoc(doc(as(OWNER), 'horseAccess', 'h1_a1'), acc(OWNER, { role: 'admin' })));
+    await assertFails(setDoc(doc(as(STAFF), 'horseAccess', 'h1_a1'), acc(STAFF)));
+  });
+  it('horse records cannot be made public', async () => {
+    await assertFails(setDoc(doc(as(OWNER), 'horses', 'hx'), { name: 'Test', sharing: 'public' }));
+    await assertSucceeds(setDoc(doc(as(OWNER), 'horses', 'hx'), { name: 'Test', sharing: 'barn' }));
+  });
+});

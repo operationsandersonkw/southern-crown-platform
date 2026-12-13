@@ -3,7 +3,21 @@ import { useCol, type Row } from './data';
 
 export interface Account { name: string; type?: 'individual' | 'family'; status: string; billingContact?: { name?: string; phone?: string; email?: string }; notes?: string }
 export interface Rider { accountId: string; name: string; active: boolean; level?: string }
-export interface Horse { name: string; classifications: string[]; ownerAccountId?: string | null; lessonUse?: { eligible?: boolean; creditEligible?: boolean; compensationCentsOverride?: number | null }; status?: string; careNotes?: string }
+export interface Horse {
+  name: string; classifications: string[]; ownerAccountId?: string | null;
+  lessonUse?: { eligible?: boolean; creditEligible?: boolean; compensationCentsOverride?: number | null }; status?: string; careNotes?: string;
+  // Profile (assignment C)
+  barnName?: string; breed?: string; coat?: string; color?: string; sex?: 'mare' | 'gelding' | 'stallion' | ''; birthYear?: number | null;
+  heightHands?: number | null; heightInches?: number | null; markings?: string;
+  stall?: string; turnout?: string; turnoutNotes?: string;
+  feeding?: { am?: string; midday?: string; pm?: string; hay?: string; supplements?: string; notes?: string };
+  medications?: { name: string; dose?: string; when?: string; until?: string; notes?: string }[];
+  vet?: { name?: string; phone?: string }; farrier?: { name?: string; phone?: string }; emergencyNotes?: string;
+  sharing?: 'barn' | 'owner'; photo?: { sample?: { coat: string; scene: number; blaze?: boolean } } | null;
+  gallery?: { sample?: { coat: string; scene: number; blaze?: boolean }; caption?: string }[];
+  documents?: { name: string; kind: string; date?: string; sample?: boolean }[];
+  sample?: boolean;
+}
 export interface CatalogItem { kind: string; module: string; name: string; description?: string; state: 'disabled' | 'internal' | 'public'; units?: number | null; unconfirmed?: boolean; priceVisibility?: string; publicPriceText?: string; incomeCategoryId?: string }
 export interface Summary { receivableCents?: number; unallocatedCents?: number; unappliedCreditCents?: number; lessonCredits?: number; boardCreditCents?: number }
 export interface LessonDoc { date: string; time?: string; lessonTypeId: string; accountId: string; riderId: string; horseId?: string | null; status: string; notes?: string; settlement?: { type: string } }

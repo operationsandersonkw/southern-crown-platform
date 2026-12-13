@@ -42,7 +42,7 @@ export function Shell() {
     { to: '/clients', label: 'Clients', k: 'clients', show: true },
     { to: '/horses', label: 'Horses', k: 'horses', show: true },
     { to: '/boarding', label: 'Boarding', k: 'boarding', show: on('boarding'), sub: true },
-    { to: '/care', label: 'Horse care', k: 'care', show: on('care'), sub: true },
+    { to: '/care', label: 'Farrier, vet & dental', k: 'care', show: on('care'), sub: true },
     { to: '/money', label: 'Money', k: 'money', show: on('invoices') },
     { to: '/studio', label: 'Website', k: 'web', show: on('website') && can(me, 'website') },
     { to: '/settings', label: 'Settings', k: 'settings', show: me.role === 'owner' },
