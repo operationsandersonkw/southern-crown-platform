@@ -36,6 +36,7 @@ export function Today() {
   const records = useCol<HorseRecord>(can(me, 'horses') || can(me, 'care') ? 'horseRecords' : null);
   const lateFees = useCol<{ sourceId: string }>(on('boarding') && can(me, 'finance') ? 'charges' : null, [where('sourceType', '==', 'lateFee')], 'late');
   const backups = useDocData<{ lastBackupAt?: string | null; reminderDays?: number }>(me.role === 'owner' ? 'settings/backups' : null);
+  const trainers = useDocData<{ trainers?: { id: string; name: string }[] }>('settings/lessons').data?.trainers ?? [];
   const boardPolicy = useDocData<Record<string, unknown>>(on('boarding') ? 'settings/boarding' : null);
   const activeHorses = new Set(horses.data.filter((h) => h.status !== 'archived').map((h) => h.id));
   const reminders = careReminders(records.data, today, 30, activeHorses);
@@ -69,7 +70,7 @@ export function Today() {
             <ul className="list">
               {todays.map((l) => (
                 <li key={l.id} className={`status-${l.status}`}>
-                  <div className="grow"><div className="title">{label(l)}</div><div className="sub">{l.time ? `${formatTime(l.time)} · ` : ''}{accounts.byId[l.accountId]?.name}{l.status !== 'scheduled' ? ` · ${STATUS_TEXT[l.status] ?? l.status}` : ''}</div></div>
+                  <div className="grow"><div className="title">{label(l)}</div><div className="sub">{l.time ? `${formatTime(l.time)} · ` : ''}{accounts.byId[l.accountId]?.name}{trainers.length > 1 && l.trainerId ? ` · ${trainers.find((t) => t.id === l.trainerId)?.name ?? ''}` : ''}{l.status !== 'scheduled' ? ` · ${STATUS_TEXT[l.status] ?? l.status}` : ''}</div></div>
                   {l.status === 'scheduled' && <button className="btn btn-primary btn-sm" onClick={() => run(`Complete lesson: ${label(l)}`, completeLesson, { lessonId: l.id })}>Complete</button>}
                 </li>
               ))}

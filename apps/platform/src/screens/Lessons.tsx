@@ -45,7 +45,9 @@ export function Lessons() {
   const [open, setOpen] = useState<Row<LessonDoc> | null>(null);
   useEffect(() => { if (!toppedUp && can(me, 'lessons')) { toppedUp = true; void topUpSeries(me.uid).catch(() => { toppedUp = false; }); } }, [me]);
 
-  const visible = lessons.data.filter((l) => !l.seriesRemoved);
+  const [who, setWho] = useState(() => sessionStorage.getItem('lessons.trainer') ?? '');
+  const pickWho = (v: string) => { setWho(v); sessionStorage.setItem('lessons.trainer', v); };
+  const visible = lessons.data.filter((l) => !l.seriesRemoved && (!who || trainers.length < 2 || (who === 'none' ? !l.trainerId : l.trainerId === who)));
   const sorted = [...visible].sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')));
   const days = [...new Set(sorted.map((l) => l.date))];
   const label = (l: LessonDoc) => `${riders.byId[l.riderId]?.name ?? 'Rider'}${l.horseId ? ` on ${horses.byId[l.horseId]?.name ?? 'horse'}` : ''}`;
@@ -55,6 +57,11 @@ export function Lessons() {
   return (
     <Page title="Lessons" action={<Link className="btn btn-primary btn-sm" to="/lessons/new">+ Lesson</Link>}>
       <div style={{ marginBottom: 12 }}><Segmented label="View" value={mode} onChange={setMode} options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'past', label: 'To complete' }]} /></div>
+      {trainers.length > 1 && (
+        <div className="chips" role="group" aria-label="Trainer" style={{ marginBottom: 12 }}>
+          {[{ id: '', name: 'Everyone' }, ...trainers].map((t) => <button key={t.id} type="button" className={`chip${who === t.id ? ' on' : ''}`} aria-pressed={who === t.id} onClick={() => pickWho(t.id)}>{t.name}</button>)}
+        </div>
+      )}
       {mode !== 'past' && (
         <div className="daynav">
           <button className="btn btn-quiet btn-sm" onClick={() => setDay(addDays(day, mode === 'week' ? -7 : -1))} aria-label="Previous">‹</button>
