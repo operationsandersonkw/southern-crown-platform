@@ -6,7 +6,7 @@ import { db, isTrustedDevice, setTrustedDevice } from '../lib/firebase';
 import { useProfile } from '../lib/auth';
 import { useCol, useDocData, dref, cref } from '../lib/data';
 import { useUnsavedWarning } from '../lib/unsaved';
-import { Card, Empty, Field, Page, Segmented } from '../ui/kit';
+import { Badge, Card, Empty, Field, Page, Segmented } from '../ui/kit';
 import { FormSheet } from '../ui/FormSheet';
 import { toast } from '../ui/toast';
 import { BUILD } from '../lib/appUpdate';
@@ -16,7 +16,7 @@ import { BUILD } from '../lib/appUpdate';
  *  My barn → settings/businessProfile · Lessons → settings/lessons · Boarding → settings/boarding
  *  Horse care → settings/horseCare · Billing → settings/invoicing + settings/finance (horse-use, start date)
  *  Brand → settings/brand · Backups → settings/backups
- * Prices live in Services I offer (versioned, never edited in place).
+ * Prices live in Services & Pricing (versioned, never edited in place).
  */
 
 type Opt = { value: string; label: string; hint?: string };
@@ -146,7 +146,7 @@ export function SettingsHome() {
     <Page title="Settings">
       <Card title="Your business"><ul className="list">
         {SECTIONS.slice(0, 5).map((s) => row(`/settings/${s.id}`, s.title, s.summary))}
-        {row('/settings/services', 'Services I offer', 'What you offer and what you charge')}
+        {row('/settings/services', 'Services & Pricing', 'What you offer and what you charge')}
       </ul></Card>
       <Card title="Look & website"><ul className="list">
         {row('/settings/brand', 'Brand & appearance', 'Colors and wordmark')}
@@ -238,16 +238,17 @@ function SectionForm({ s }: { s: Section }) {
           {gi === 0 && s.extra === 'billing' && <p className="hint">Invoice numbers will look like <strong>{String(draft.invoicing?.prefix || 'SCE').toUpperCase()}-{todayInBusinessTz().slice(0, 4)}-0001</strong>.</p>}
         </Card>
       ))}
-      {s.extra === 'lessons' && link('Lesson prices and packages', 'In Services I offer')}
-      {s.extra === 'boarding' && link('Board types and monthly rates', 'In Services I offer')}
+      {s.extra === 'lessons' && link('Lesson prices and packages', 'In Services & Pricing')}
+      {s.extra === 'boarding' && link('Board types and monthly rates', 'In Services & Pricing')}
       {s.id === 'backups' && <BackupCard last={live.data.backups?.lastBackupAt as string | null | undefined} />}
-      <div className="savebar">
+      {/* Appears only while something is unsaved (R2-8); after saving, a confirmation replaces it. */}
+      {(changed.length > 0 || err || busy) && <div className="savebar" role="region" aria-label="Unsaved changes">
         {err && <p className="notice" role="alert">{err}</p>}
         <div className="actions" style={{ marginTop: 0 }}>
-          <button className="btn btn-primary grow" disabled={!changed.length || busy} onClick={save}>{busy ? 'Saving…' : changed.length ? `Save ${changed.length === 1 ? 'change' : `${changed.length} changes`}` : 'All changes saved'}</button>
+          <button className="btn btn-primary grow" disabled={busy} onClick={save}>{busy ? 'Saving…' : `Save ${changed.length === 1 ? 'change' : `${changed.length} changes`}`}</button>
           {changed.length > 0 && <button className="btn btn-quiet" disabled={busy} onClick={() => { setDraft(base); setErr(null); }}>Undo</button>}
         </div>
-      </div>
+      </div>}
     </Page>
   );
 }
@@ -396,67 +397,166 @@ function AppVersionCard() {
 
 type Rate = { priceVersions: { id: string; effective: string; cents: number }[]; label?: string; units?: number | null };
 type State = 'disabled' | 'internal' | 'public';
-const STATES: { value: State; label: string }[] = [{ value: 'disabled', label: 'Off' }, { value: 'internal', label: 'On' }, { value: 'public', label: 'On + website' }];
-const KIND_TITLES: Record<string, string> = { lessonType: 'Lessons', package: 'Lesson packages', boardType: 'Board', careCategory: 'Horse care', partyPackage: 'Birthday parties', photoPackage: 'Photography sessions', photoAddon: 'Photography extras', addon: 'Extras' };
-const KIND_ORDER = ['lessonType', 'package', 'boardType', 'careCategory', 'addon', 'partyPackage', 'photoPackage', 'photoAddon'];
-const MODULE_OF_KIND: Record<string, string> = { partyPackage: 'parties', photoPackage: 'photography', photoAddon: 'photography' };
+type Svc = { id: string; kind: string; name: string; state: State; unconfirmed?: boolean; units?: number | null };
 
-export function Services() {
-  const me = useProfile();
-  const modules = useCol<{ name: string; state: State; note?: string }>('modules');
-  const catalog = useCol<{ kind: string; name: string; state: State; unconfirmed?: boolean; units?: number | null }>('catalog');
-  const rates = useCol<Rate>('catalogRates');
-  const rateById = Object.fromEntries(rates.data.map((r) => [r.id, r]));
-  const [pricing, setPricing] = useState<string | null>(null);
-  const [adding, setAdding] = useState<string | null>(null);
-  const setState = async (path: string, state: State, name: string) => {
-    try {
-      await updateDoc(dref(path), { state, updatedAt: serverTimestamp(), updatedBy: me.uid, ...(state === 'disabled' ? { disabledAt: serverTimestamp() } : {}) });
-      toast(state === 'disabled' ? `${name} turned off` : state === 'public' ? `${name} is on and available to your website` : `${name} turned on`);
-    } catch (e) { toast(`Could not change ${name}: ${(e as Error).message}`); }
-  };
-  const modState = Object.fromEntries(modules.data.map((m) => [m.id, m.state]));
-  const kinds = [...new Set(catalog.data.map((c) => c.kind))].sort((a, b) => KIND_ORDER.indexOf(a) - KIND_ORDER.indexOf(b));
-  const t = todayInBusinessTz();
-  const current = (r?: Rate) => [...(r?.priceVersions ?? [])].filter((v) => v.effective <= t).sort((a, b) => b.effective.localeCompare(a.effective))[0];
-  const hiddenKinds = kinds.filter((k) => MODULE_OF_KIND[k] && modState[MODULE_OF_KIND[k]!] === 'disabled');
-  return (
-    <Page title="Services I offer" back="/settings">
-      <p className="hint" style={{ marginTop: -6 }}>Turning something off hides it for new use; past lessons, charges and invoices stay as they are. “On + website” makes it available to Website Studio. Nothing appears on your website until you publish.</p>
-      <Card title="Parts of the app">
-        <ul className="list">{[...modules.data].sort((a, b) => a.name.localeCompare(b.name)).map((m) => (
-          <li key={m.id} className="wrap"><div className="grow"><div className="title">{m.name}</div>{m.note && <div className="sub">{m.note}</div>}</div><Segmented label={m.name} value={m.state} onChange={(s) => void setState(`modules/${m.id}`, s, m.name)} options={STATES} /></li>
-        ))}</ul>
-      </Card>
-      {kinds.filter((k) => !hiddenKinds.includes(k)).map((k) => (
-        <Card key={k} title={KIND_TITLES[k] ?? 'Other'} action={ADDABLE[k] && me.role === 'owner' ? <button className="btn btn-quiet btn-sm" onClick={() => setAdding(k)} aria-label={`Add ${ADDABLE[k]}`}>+ Add</button> : undefined}>
-          <ul className="list">{catalog.data.filter((c) => c.kind === k).sort((a, b) => a.name.localeCompare(b.name)).map((c) => {
-            const v = current(rateById[c.id]);
-            const upcoming = (rateById[c.id]?.priceVersions ?? []).filter((x) => x.effective > t);
-            return (
-              <li key={c.id} className="wrap">
-                <div className="grow"><div className="title">{c.name}</div>
-                  <div className="sub">{v ? <><strong className="num">{formatCents(v.cents)}</strong>{k === 'boardType' ? ' a month' : ''}</> : 'Price set per visit'}{c.units ? ` · ${c.units} lesson${c.units > 1 ? 's' : ''}` : ''}{upcoming.length ? ` · ${formatCents(upcoming[0]!.cents)} from ${formatDay(upcoming[0]!.effective)}` : ''}{c.unconfirmed ? ' · suggested price' : ''}</div></div>
-                {rateById[c.id] && <button className="btn btn-quiet btn-sm" onClick={() => setPricing(c.id)}>Change price</button>}
-                <Segmented label={c.name} value={c.state} onChange={(s) => void setState(`catalog/${c.id}`, s, c.name)} options={STATES} />
-              </li>
-            );
-          })}</ul>
-        </Card>
-      ))}
-      {hiddenKinds.length > 0 && <p className="hint">Birthday parties and photography sessions come with ready-made packages. Turn them on above to see and price them.</p>}
-      {adding && <AddServiceSheet kind={adding} onClose={() => setAdding(null)} />}
-      {pricing && rateById[pricing] && <PriceSheet id={pricing} rate={rateById[pricing]!} onClose={() => setPricing(null)} />}
-    </Page>
-  );
-}
-
-const ADDABLE: Record<string, string> = { lessonType: 'a lesson type', package: 'a lesson package', boardType: 'a board type' };
+/**
+ * Services & Pricing (R2-9): organised around what the barn offers, not around app modules.
+ * Website visibility lives in Website Studio. Turning something off never removes history, and a new
+ * name or price applies from now on: past charges and invoices keep the wording and price they were made with.
+ */
+const GROUPS: { title: string; module?: string; kinds: string[]; empty: string; extras?: { module: string; label: string; kinds: string[] }[] }[] = [
+  { title: 'Lessons & packages', module: 'lessons', kinds: ['lessonType', 'package'], empty: 'Lessons are turned off.' },
+  { title: 'Boarding & training', module: 'boarding', kinds: ['boardType', 'training'], empty: 'Boarding is turned off.' },
+  { title: 'Additional services', kinds: ['addon', 'careCategory'], empty: '', extras: [
+    { module: 'parties', label: 'Birthday parties', kinds: ['partyPackage'] },
+    { module: 'photography', label: 'Photography sessions', kinds: ['photoPackage', 'photoAddon'] },
+    { module: 'giftCertificates', label: 'Gift certificates', kinds: [] },
+  ] },
+];
+/** Switches for parts of the app that are not a priced service. Shows and events are not built, so they are not offered. */
+const FEATURES: { id: string; label: string; hint: string }[] = [
+  { id: 'care', label: 'Barn Care', hint: 'Farrier, vet and dental appointments' },
+  { id: 'horseUse', label: 'Horse-use credits', hint: 'Owners earn credit when their horse is used for lessons' },
+  { id: 'invoices', label: 'Invoices and payments', hint: '' },
+  { id: 'expenses', label: 'Expenses', hint: '' },
+  { id: 'website', label: 'Website Studio', hint: '' },
+];
+const UNIT: Record<string, string> = { lessonType: ' a lesson', boardType: ' a month', training: ' a month' };
+const ADDABLE: Record<string, string> = { lessonType: 'lesson type', package: 'lesson package', boardType: 'board type' };
 const ADD_DEFAULTS: Record<string, { module: string; incomeCategoryId: string; placeholder: string }> = {
   lessonType: { module: 'lessons', incomeCategoryId: 'lessons', placeholder: 'Semi-private lesson' },
   package: { module: 'lessons', incomeCategoryId: 'lessonPackages', placeholder: 'Ten-lesson package' },
   boardType: { module: 'boarding', incomeCategoryId: 'board', placeholder: 'Partial board' },
+  addon: { module: 'boarding', incomeCategoryId: 'boardAddOns', placeholder: 'Blanketing' },
 };
+const currentPrice = (r: Rate | undefined, t: string) => [...(r?.priceVersions ?? [])].filter((v) => v.effective <= t).sort((a, b) => b.effective.localeCompare(a.effective))[0];
+
+export function Services() {
+  const me = useProfile();
+  const modules = useCol<{ name: string; state: State }>('modules');
+  const catalog = useCol<Omit<Svc, 'id'>>('catalog');
+  const rates = useCol<Rate>('catalogRates');
+  const rateById = Object.fromEntries(rates.data.map((r) => [r.id, r]));
+  const [editing, setEditing] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
+  const t = todayInBusinessTz();
+  const modState = Object.fromEntries(modules.data.map((m) => [m.id, m.state]));
+  const isOn = (m?: string) => !m || (modState[m] ?? 'disabled') !== 'disabled';
+  const owner = me.role === 'owner';
+  const setModule = async (id: string, on: boolean, label: string) => {
+    const cur = modState[id];
+    const state: State = on ? (cur === 'public' ? 'public' : 'internal') : 'disabled';
+    try {
+      await updateDoc(dref('modules', id), { state, updatedAt: serverTimestamp(), updatedBy: me.uid, ...(on ? {} : { disabledAt: serverTimestamp() }) });
+      toast(on ? `${label} turned on` : `${label} turned off. Past records are kept.`);
+    } catch (e) { toast(`Could not change ${label}: ${(e as Error).message}`); }
+  };
+  const row = (c: Svc) => {
+    const v = currentPrice(rateById[c.id], t);
+    const next = (rateById[c.id]?.priceVersions ?? []).filter((x) => x.effective > t)[0];
+    return (
+      <li key={c.id}>
+        <button className="rowlink linkish-row" onClick={() => setEditing(c.id)} aria-label={`Edit ${c.name}`} disabled={!owner}>
+          <span className="grow"><span className="title">{c.name}</span>{c.state === 'disabled' && <> <Badge>Off</Badge></>}{c.unconfirmed && c.state !== 'disabled' && <> <Badge tone="warn">Suggested price</Badge></>}<br />
+            <span className="sub">{v ? <><strong className="num">{formatCents(v.cents)}</strong>{UNIT[c.kind] ?? ''}</> : 'Charged per visit'}{c.units ? ` · ${c.units} lesson${c.units > 1 ? 's' : ''}` : ''}{next ? ` · ${formatCents(next.cents)} from ${formatDay(next.effective)}` : ''}</span></span>
+          {owner && <span aria-hidden="true">›</span>}
+        </button>
+      </li>
+    );
+  };
+  const list = (kinds: string[]) => catalog.data.filter((c) => kinds.includes(c.kind)).sort((a, b) => (a.state === 'disabled' ? 1 : 0) - (b.state === 'disabled' ? 1 : 0) || kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || (a.units ?? 0) - (b.units ?? 0) || a.name.localeCompare(b.name)) as Svc[];
+  const addBtns = (kinds: string[]) => owner ? kinds.filter((k) => ADDABLE[k]).map((k) => <button key={k} className="btn btn-quiet btn-sm" onClick={() => setAdding(k)}>+ Add {ADDABLE[k]}</button>) : null;
+  const moduleSwitch = (id: string, label: string) => (
+    <input type="checkbox" role="switch" className="switch" aria-label={`Offer ${label}`} checked={isOn(id)} disabled={!owner} onChange={(e) => void setModule(id, e.target.checked, label)} />
+  );
+  return (
+    <Page title="Services & Pricing" back="/settings">
+      <p className="hint" style={{ marginTop: -6 }}>Tap a service to change its name, price or whether you offer it. Changes apply from now on; past lessons, charges and invoices keep their original wording and price.</p>
+      {GROUPS.map((g) => (
+        <Card key={g.title} title={g.title} action={g.module ? moduleSwitch(g.module, g.title) : undefined}>
+          {g.module && !isOn(g.module) ? <Empty>{g.empty} Turn it on to offer it again; your history is kept.</Empty> : <>
+            {list(g.kinds).length > 0 && <ul className="list">{list(g.kinds).map(row)}</ul>}
+            {g.extras?.map((x) => (
+              <div key={x.module} className="svc-extra">
+                <div className="toggle-row"><span className="grow"><span className="title">{x.label}</span>{!isOn(x.module) && <span className="hint">Off. Turn on to set up {x.kinds.length ? 'packages and prices' : 'certificates'}.</span>}</span>{moduleSwitch(x.module, x.label)}</div>
+                {isOn(x.module) && list(x.kinds).length > 0 && <ul className="list">{list(x.kinds).map(row)}</ul>}
+              </div>
+            ))}
+            <div className="actions">{addBtns(g.kinds)}</div>
+          </>}
+        </Card>
+      ))}
+      <Card title="Your website">
+        <p className="small" style={{ margin: 0 }}>The services and prices shown on your website are written in <Link to="/studio">Website Studio</Link>, so changing a price here never changes your website by itself. Nothing appears on the website until you publish.</p>
+      </Card>
+      <details className="card feature-switches">
+        <summary className="card-head"><h2 style={{ display: "inline" }}>Other parts of the app</h2></summary>
+        <ul className="list">{FEATURES.map((f) => (
+          <li key={f.id} className="toggle-row"><span className="grow"><span className="title">{f.label}</span>{f.hint && <><br /><span className="sub">{f.hint}</span></>}</span>{moduleSwitch(f.id, f.label)}</li>
+        ))}</ul>
+      </details>
+      {adding && <AddServiceSheet kind={adding} onClose={() => setAdding(null)} />}
+      {editing && catalog.data.find((c) => c.id === editing) && <ServiceSheet svc={catalog.data.find((c) => c.id === editing)! as Svc} rate={rateById[editing]} onClose={() => setEditing(null)} />}
+    </Page>
+  );
+}
+
+/** Edit one service: name and price apply from a start date; history is never rewritten. Explicit Save. */
+function ServiceSheet({ svc, rate, onClose }: { svc: Svc; rate?: Rate; onClose: () => void }) {
+  const me = useProfile();
+  const t = todayInBusinessTz();
+  const cur = currentPrice(rate, t);
+  const [name, setName] = useState(svc.name);
+  const [amount, setAmount] = useState(cur ? (cur.cents / 100).toFixed(2) : '');
+  const [effective, setEffective] = useState(t);
+  const [offered, setOffered] = useState(svc.state !== 'disabled');
+  const [units, setUnits] = useState(svc.units ? String(svc.units) : '');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const priceChanged = !!rate && amount.trim() !== '' && (!cur || parseDollarsSafe(amount) !== cur.cents);
+  const save = async () => {
+    setErr(null);
+    const n = name.trim();
+    if (!n) { setErr('Please give it a name.'); return; }
+    let cents: number | null = null;
+    if (priceChanged) {
+      try { cents = parseDollars(amount); } catch (e) { setErr((e as Error).message); return; }
+      if (effective < t) { setErr('A new price cannot start in the past. Past charges keep their price.'); return; }
+    }
+    const u = svc.kind === 'package' ? Number(units) : null;
+    if (svc.kind === 'package' && (!Number.isInteger(u) || u! < 1 || u! > 100)) { setErr('Enter how many lessons are in the package (1 to 100).'); return; }
+    setBusy(true);
+    try {
+      const b = writeBatch(db);
+      const state: State = offered ? (svc.state === 'public' ? 'public' : 'internal') : 'disabled';
+      b.update(dref('catalog', svc.id), { name: n, state, unconfirmed: false, ...(svc.kind === 'package' ? { units: u } : {}), updatedAt: serverTimestamp(), updatedBy: me.uid });
+      if (rate) {
+        const versions = cents == null ? rate.priceVersions : [...rate.priceVersions.filter((v) => v.effective !== effective), { id: `v${rate.priceVersions.length + 1}_${effective}`, effective, cents }].sort((x, y) => x.effective.localeCompare(y.effective));
+        b.update(dref('catalogRates', svc.id), { label: n, priceVersions: versions, ...(svc.kind === 'package' ? { units: u } : {}) });
+      }
+      await b.commit();
+      toast(cents != null ? `${n}: ${formatCents(cents)} from ${formatDay(effective)}` : `${n} saved`);
+      onClose();
+    } catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
+  return (
+    <FormSheet title={svc.name} submitLabel={busy ? 'Saving…' : 'Save'} onClose={onClose} onSubmit={save}>
+      {svc.unconfirmed && <p className="notice small">This is a suggested starting price for your barn. Change it, or save to keep it.</p>}
+      <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required />
+      {rate && <div className="row2">
+        <Field label={svc.kind === 'boardType' ? 'Monthly price' : 'Price'} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
+        {priceChanged ? <Field label="New price starts" type="date" value={effective} min={t} onChange={(e) => setEffective(e.target.value)} required /> : svc.kind === 'package' ? <Field label="Lessons included" inputMode="numeric" value={units} onChange={(e) => setUnits(e.target.value)} required /> : <span />}
+      </div>}
+      {rate && priceChanged && svc.kind === 'package' && <Field label="Lessons included" inputMode="numeric" value={units} onChange={(e) => setUnits(e.target.value)} required />}
+      <div className="toggle-row"><span className="grow"><label className="field-label" htmlFor="svc-offered">I offer this</label><span className="hint">Off hides it when scheduling and billing. Past records stay.</span></span>
+        <input id="svc-offered" type="checkbox" role="switch" className="switch" checked={offered} onChange={(e) => setOffered(e.target.checked)} /></div>
+      {rate && rate.priceVersions.length > 1 && <details className="small"><summary>Price history</summary><ul className="list">{rate.priceVersions.map((v) => <li key={v.id}><span className="grow">From {formatDay(v.effective, 'long')}</span><span className="num">{formatCents(v.cents)}</span></li>)}</ul></details>}
+      {name.trim() !== svc.name && <p className="hint">The new name is used from now on. Invoices you already have keep the old wording.</p>}
+      {err && <p className="notice" role="alert">{err}</p>}
+    </FormSheet>
+  );
+}
+function parseDollarsSafe(s: string): number | null { try { return parseDollars(s); } catch { return null; } }
 
 /** A new service with its first price. Existing services and charges are untouched. */
 function AddServiceSheet({ kind, onClose }: { kind: string; onClose: () => void }) {
@@ -467,14 +567,14 @@ function AddServiceSheet({ kind, onClose }: { kind: string; onClose: () => void 
   const [units, setUnits] = useState('');
   const [err, setErr] = useState<string | null>(null);
   return (
-    <FormSheet title={`Add ${ADDABLE[kind]}`} submitLabel="Add" onClose={onClose} onSubmit={async () => {
+    <FormSheet title={`Add a ${ADDABLE[kind]}`} submitLabel="Add" onClose={onClose} onSubmit={async () => {
       try {
         const n = name.trim();
         if (!n) { setErr('Please give it a name.'); return; }
         const cents = parseDollars(amount);
         const u = kind === 'package' ? Number(units) : null;
         if (kind === 'package' && (!Number.isInteger(u) || u! < 1 || u! > 100)) { setErr('Enter how many lessons are in the package (1 to 100).'); return; }
-        const id = `${kind === 'lessonType' ? 'lesson' : kind === 'package' ? 'pkg' : 'board'}_${Math.random().toString(36).slice(2, 10)}`;
+        const id = `${kind === 'lessonType' ? 'lesson' : kind === 'package' ? 'pkg' : kind === 'addon' ? 'addon' : 'board'}_${Math.random().toString(36).slice(2, 10)}`;
         const today = todayInBusinessTz();
         const b = writeBatch(db);
         b.set(dref('catalog', id), { kind, module: d.module, name: n, description: '', state: 'internal', priceVisibility: 'hidden', publicPriceText: '', incomeCategoryId: d.incomeCategoryId, units: u, unconfirmed: false, details: {}, createdBy: me.uid, createdAt: serverTimestamp() });
@@ -489,32 +589,7 @@ function AddServiceSheet({ kind, onClose }: { kind: string; onClose: () => void 
         <Field label={kind === 'boardType' ? 'Monthly price' : 'Price'} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required placeholder="0.00" />
         {kind === 'package' && <Field label="Lessons included" inputMode="numeric" value={units} onChange={(e) => setUnits(e.target.value)} required placeholder="10" />}
       </div>
-      <p className="hint">It is turned on for use in the app straight away. It is not shown on your website unless you choose “On + website” and publish.</p>
-      {err && <p className="notice">{err}</p>}
-    </FormSheet>
-  );
-}
-
-/** New price version with a start date (P7, T9): never changes existing charges. */
-function PriceSheet({ id, rate, onClose }: { id: string; rate: Rate; onClose: () => void }) {
-  const [amount, setAmount] = useState('');
-  const [effective, setEffective] = useState(todayInBusinessTz());
-  const [err, setErr] = useState<string | null>(null);
-  return (
-    <FormSheet title={`New price: ${rate.label ?? 'service'}`} submitLabel="Save price" onClose={onClose} onSubmit={async () => {
-      try {
-        const cents = parseDollars(amount);
-        if (effective < todayInBusinessTz()) { setErr('A new price cannot start in the past. Past charges keep their price.'); return; }
-        const versions = [...rate.priceVersions.filter((v) => v.effective !== effective), { id: `v${rate.priceVersions.length + 1}_${effective}`, effective, cents }].sort((a, b) => a.effective.localeCompare(b.effective));
-        await updateDoc(dref('catalogRates', id), { priceVersions: versions });
-        toast(`New price ${formatCents(cents)} from ${formatDay(effective)}`);
-        onClose();
-      } catch (e) { setErr((e as Error).message); }
-    }}>
-      <p className="field-label">Price history</p>
-      <ul className="list">{rate.priceVersions.map((v) => <li key={v.id}><span className="grow">From {formatDay(v.effective, 'long')}</span><span className="num">{formatCents(v.cents)}</span></li>)}</ul>
-      <div className="row2"><Field label="New price" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required placeholder="0.00" /><Field label="Starting" type="date" value={effective} onChange={(e) => setEffective(e.target.value)} required /></div>
-      <p className="hint">Applies to lessons, board and charges from the start date. The price shown on your website is set separately in Website Studio.</p>
+      <p className="hint">Available in the app straight away. It appears on your website only if you choose it in Website Studio and publish.</p>
       {err && <p className="notice">{err}</p>}
     </FormSheet>
   );

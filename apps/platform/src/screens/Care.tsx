@@ -33,7 +33,7 @@ export function Care() {
     </Link></li>
   );
   return (
-    <Page title="Farrier, vet & dental" action={<Link className="btn btn-primary btn-sm" to="/care/new">+ Visit</Link>}>
+    <Page title="Barn Care" action={<Link className="btn btn-primary btn-sm" to="/care/new">+ Visit</Link>}>
       <HorsesNav />
       <Card title="Open visits">{open.length ? <ul className="list">{open.map(row)}</ul> : <Empty>No open farrier, vet or dental visits.</Empty>}</Card>
       {done.length > 0 && <Card title="Closed visits"><ul className="list">{done.slice(0, 30).map(row)}</ul></Card>}

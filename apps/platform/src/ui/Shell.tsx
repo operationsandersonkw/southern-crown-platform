@@ -13,7 +13,8 @@ const I = {
   lessons: <><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>,
   clients: <><circle cx="9" cy="8" r="3.2" /><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5M16 5.2a3 3 0 0 1 0 5.6M18 14.8c1.6.8 2.7 2.6 3 5.2" /></>,
   money: <><rect x="3" y="6" width="18" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /></>,
-  horses: <path d="M5 20v-6.5c0-1.6.6-3 1.8-4.1L11 5.5 10.2 3c2.3.2 4 1.4 5 3.2l3.6 6.1c.4.7.2 1.6-.5 2l-.6.4c-.6.3-1.3.2-1.7-.3l-1.6-1.9H13l-1.5 2.5V20M9 20v-3.5" />,
+  // Horse head in profile: long face, small pointed ear, rounded jowl, mane line (R2-2.1).
+  horses: <><path d="M12.6 21c0-2.5.3-4.4 1-5.8.5-1.3-.4-2.3-1.7-2L6.4 15.9c-1.5.7-2.9-.1-2.8-1.5.6-2.8 4.6-6.8 7.8-9.1l2.2-3 1.8 2.5c3.2 2 4.6 6.2 4.6 10.2V21" /><path d="M15.4 4.8c1.5 2.2 2.1 5 2 7.9M4.7 14.2c.3-.3.8-.4 1.2-.2" /><circle cx="11" cy="8.3" r=".65" fill="currentColor" stroke="none" /></>,
   boarding: <><path d="M3 10 12 4l9 6" /><path d="M5 9v11h14V9M9.5 20v-6h5v6" /></>,
   care: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
   web: <><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.3 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.3-3.5-8.5S9.6 5.9 12 3.5z" /></>,
@@ -42,7 +43,7 @@ export function Shell() {
     { to: '/clients', label: 'Clients', k: 'clients', show: true },
     { to: '/horses', label: 'Horses', k: 'horses', show: true },
     { to: '/boarding', label: 'Boarding', k: 'boarding', show: on('boarding'), sub: true },
-    { to: '/care', label: 'Farrier, vet & dental', k: 'care', show: on('care'), sub: true },
+    { to: '/care', label: 'Barn Care', k: 'care', show: on('care'), sub: true },
     { to: '/finances', label: 'Finances', k: 'money', show: on('invoices') },
     { to: '/studio', label: 'Website', k: 'web', show: on('website') && can(me, 'website') },
     { to: '/settings', label: 'Settings', k: 'settings', show: me.role === 'owner' },

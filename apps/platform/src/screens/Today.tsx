@@ -112,17 +112,24 @@ export function Today() {
       )}
 
       <Card title="Quick actions">
-        <div className="quick">
+        {/* The four things Esther does most; everything else is one tap away (R2-2.5). */}
+        <div className="quick quick4">
           {on('lessons') && <Link to="/lessons/new">Lesson</Link>}
-          {on('lessons') && <Link to="/clients?action=package">Package</Link>}
           {on('invoices') && <Link to="/clients?action=payment">Payment</Link>}
-          {on('invoices') && <Link to="/finances">Invoice</Link>}
-          {on('expenses') && <Link to="/finances/expense">Expense</Link>}
-          <Link to="/clients/new">Client</Link>
-          <Link to="/horses/new">Horse</Link>
-          {on('care') && <Link to="/care/new">Horse care</Link>}
-          {on('boarding') && <Link to="/boarding">Board</Link>}
+          {on('invoices') && <Link to="/finances?tab=unbilled">Invoice</Link>}
+          {on('care') ? <Link to="/care/new">Barn care</Link> : <Link to="/clients/new">Client</Link>}
         </div>
+        <details className="more-actions">
+          <summary>More actions</summary>
+          <div className="chips">
+            {on('lessons') && <Link className="chip" to="/clients?action=package">Package</Link>}
+            {on('expenses') && <Link className="chip" to="/finances/expense">Expense</Link>}
+            {on('care') && <Link className="chip" to="/clients/new">Client</Link>}
+            <Link className="chip" to="/horses/new">Horse</Link>
+            {on('boarding') && <Link className="chip" to="/boarding/batch">Monthly board</Link>}
+            <Link className="chip" to="/horses/feed-chart">Feed chart</Link>
+          </div>
+        </details>
       </Card>
 
       {can(me, 'finance') && <Card title="Unpaid invoices" action={<Link className="small" to="/finances">Finances</Link>}>

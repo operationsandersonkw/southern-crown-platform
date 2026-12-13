@@ -30,7 +30,7 @@ export function HorsesNav() {
       <NavLink to="/horses" end className={({ isActive }) => (isActive ? 'on' : '')}>All horses</NavLink>
       <NavLink to="/horses/feed-chart" className={({ isActive }) => (isActive ? 'on' : '')}>Feed chart</NavLink>
       {on('boarding') && <NavLink to="/boarding" className={({ isActive }) => (isActive ? 'on' : '')}>Boarding</NavLink>}
-      {on('care') && <NavLink to="/care" className={({ isActive }) => (isActive ? 'on' : '')}>Farrier, vet & dental</NavLink>}
+      {on('care') && <NavLink to="/care" className={({ isActive }) => (isActive ? 'on' : '')}>Barn Care</NavLink>}
     </nav>
   );
 }
@@ -349,7 +349,7 @@ function Health({ id, h, careOn }: { id: string; h: Row<Horse>; careOn: boolean 
   type Entry = { date: string; title: string; sub: string; kind: string; rec?: Row<HorseRecord>; visitId?: string };
   const entries: Entry[] = [
     ...history.map((r) => ({ date: r.date, title: r.title, sub: [RECORD_LABELS[r.kind], r.provider].filter(Boolean).join(' · '), kind: r.kind, rec: r })),
-    ...visitLines.map(({ v, l }) => ({ date: v.date, title: l.service || 'Care visit', sub: `${v.providerName || 'Provider'} · from Farrier, vet & dental${v.status === 'planned' ? ' · planned' : ''}`, kind: (v.categoryId ?? '').replace('care_', ''), visitId: v.id })),
+    ...visitLines.map(({ v, l }) => ({ date: v.date, title: l.service || 'Care visit', sub: `${v.providerName || 'Provider'} · from Barn Care${v.status === 'planned' ? ' · planned' : ''}`, kind: (v.categoryId ?? '').replace('care_', ''), visitId: v.id })),
   ].sort((a, b) => b.date.localeCompare(a.date));
   return (
     <div className="two-col">
@@ -370,7 +370,7 @@ function Health({ id, h, careOn }: { id: string; h: Row<Horse>; careOn: boolean 
           {entries.length === 0 ? <Empty>No history yet.</Empty> : <ul className="list timeline">{entries.map((e, i) => (
             <li key={i}>{e.rec ? <button className="rowlink linkish-row" onClick={() => setEditing(e.rec!)}><EntryBody e={e} /></button> : <Link className="rowlink" to={`/care/${e.visitId}`}><EntryBody e={e} /></Link>}</li>
           ))}</ul>}
-          {careOn && <p className="hint">Visits you bill through Farrier, vet & dental appear here automatically.</p>}
+          {careOn && <p className="hint">Visits you bill through Barn Care appear here automatically.</p>}
         </Card>
       </div>
       {(adding || editing) && <RecordSheet horseId={id} horseName={h.name} kind={editing?.kind ?? adding!} existing={editing} onClose={() => { setAdding(null); setEditing(null); }} />}

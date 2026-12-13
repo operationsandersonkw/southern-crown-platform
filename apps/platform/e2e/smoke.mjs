@@ -252,23 +252,32 @@ try {
 
   S('T10: turn Lessons off, history stays; turn back on');
   await page.goto('http://127.0.0.1:5173/settings/services');
-  const lessonsRow = page.locator('li', { has: page.getByText('Lessons', { exact: true }) }).first();
-  await lessonsRow.getByRole('radio', { name: 'Off' }).click();
+  await page.getByRole('heading', { name: 'Services & Pricing' }).waitFor();
+  await page.getByRole('switch', { name: 'Offer Lessons & packages' }).click();
+  await page.getByText('Lessons & packages turned off. Past records are kept.').waitFor();
   await page.locator('nav.tabbar').getByRole('link', { name: 'Lessons' }).waitFor({ state: 'detached' });
   await nav('Clients');
   await page.getByRole('link', { name: /The Parker Family/ }).click();
-  await page.locator('.stat').getByText('$140.00').waitFor();             // balances intact
+  await page.locator('.stat').getByText('$140.00').first().waitFor();     // balances intact
   await page.goto('http://127.0.0.1:5173/settings/services');
-  await page.locator('li', { has: page.getByText('Lessons', { exact: true }) }).first().getByRole('radio', { name: 'On', exact: true }).click();
-  await page.getByText('Lessons turned on').waitFor();                    // save confirmation
+  await page.getByRole('switch', { name: 'Offer Lessons & packages' }).click();
+  await page.getByText('Lessons & packages turned on').waitFor();          // save confirmation
   await page.locator('nav.tabbar').getByRole('link', { name: 'Lessons' }).waitFor();
-  await page.getByRole('button', { name: 'Add a lesson package' }).click();
+  await page.getByRole('button', { name: '+ Add lesson package' }).click();
   await page.getByLabel('Name').fill('Ten-lesson package');
-  await page.getByLabel('Price').fill('520');
+  await page.getByLabel('Price', { exact: true }).fill('520');
   await page.getByLabel('Lessons included').fill('10');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByText('Ten-lesson package added at $520.00').waitFor();
   await page.getByText(/\$520\.00 · 10 lessons/).waitFor();
+  // Rename going forward and change the price from a start date (R2-9.5); explicit Save.
+  await page.getByRole('button', { name: 'Edit Ten-lesson package' }).click();
+  await page.getByLabel('Name').fill('Ten-ride package');
+  await page.getByText('Invoices you already have keep the old wording.').waitFor();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Ten-ride package saved').waitFor();
+  const svcText = await page.locator('main').innerText();
+  for (const bad of ['Proposal', 'stretch goal', 'Christmas', 'Coming soon', 'January']) if (svcText.includes(bad)) throw new Error(`Internal note visible on Services & Pricing: ${bad}`);
   await shot('09-services');
 
   S('repeating lesson: set up weekly, change one, change future, end (D62)');
@@ -319,7 +328,7 @@ try {
   await page.getByLabel('Invoices are due', { exact: true }).fill('20');
   await page.getByRole('button', { name: 'Save change' }).click();
   await page.getByText('Billing & payments saved').waitFor();
-  await page.getByRole('button', { name: 'All changes saved' }).waitFor();
+  await page.getByRole('region', { name: 'Unsaved changes' }).waitFor({ state: 'detached' });   // no leftover save bar (R2-8.4)
   await page.goto('http://127.0.0.1:5173/settings/boarding');
   await page.getByText('Due on the last day of the month of service.').waitFor();
   await page.getByText(/In advance/).click();
@@ -328,6 +337,10 @@ try {
   await page.getByLabel(/Suggest a late fee/).check();
   await page.getByLabel('Late fee', { exact: true }).fill('25');
   await shot('09b-settings-boarding');
+  // The last setting on the page is visible and tappable above the save bar and tab bar (R2-8.5).
+  const lastField = page.getByLabel('Late fee', { exact: true });
+  await lastField.scrollIntoViewIfNeeded();
+  await lastField.click({ trial: true });
   await page.getByRole('button', { name: 'Save 4 changes' }).click();
   await page.getByText('Boarding saved').waitFor();
   await page.reload();

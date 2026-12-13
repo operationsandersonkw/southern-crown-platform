@@ -325,3 +325,24 @@ table.feed tr:first-child th, table.feed tr:first-child td { border-top: 0; }
   padding: 8px 10px 8px 16px; border-radius: 999px; box-shadow: 0 6px 20px rgba(0,0,0,.25); font-size: .9rem; max-width: calc(100vw - 24px); }
 .update-notice .btn { background: var(--sce-gold, #b89b5e); color: #191919; border-color: transparent; }
 @media (min-width: 960px) { .update-notice { bottom: 20px; } }
+
+/* Today quick actions: four main actions, the rest behind "More actions". */
+.quick.quick4 { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 420px) { .quick.quick4 { grid-template-columns: repeat(2, 1fr); } .quick.quick4 a { min-height: 52px; } }
+.more-actions { margin-top: 12px; }
+.more-actions summary { cursor: pointer; font-weight: 700; color: var(--sce-primary); padding: 6px 0; list-style: none; }
+.more-actions summary::-webkit-details-marker { display: none; }
+.more-actions summary::after { content: ' ›'; display: inline-block; transition: transform .15s; }
+.more-actions[open] summary::after { transform: rotate(90deg); }
+.more-actions .chips { margin-top: 8px; }
+.more-actions .chip { text-decoration: none; color: var(--sce-primary); font-weight: 600; }
+
+/* Services & Pricing */
+.svc-extra { border-top: 1px solid var(--sce-line); padding-top: 10px; margin-top: 10px; }
+.svc-extra:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+.toggle-row { display: flex; align-items: center; gap: 12px; }
+details.card > summary { cursor: pointer; list-style: none; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary::after { content: ' ›'; }
+details.card[open] > summary::after { content: ' ⌄'; }
+button.rowlink:disabled { cursor: default; opacity: 1; color: inherit; }
