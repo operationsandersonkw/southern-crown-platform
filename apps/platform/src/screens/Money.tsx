@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { where } from 'firebase/firestore';
 import {
-  createDraftInvoice, discardDraftInvoice, EXPENSE_CATEGORIES, finalizeInvoice, formatCents, invoiceStatus, invoiceTotals, parseDollars,
+  createDraftInvoice, discardDraftInvoice, editDraftInvoice, addChargeToDraft, changeDraftLine, markInvoiceSent, recordPayment, changeableOnDraft, EXPENSE_CATEGORIES, finalizeInvoice, formatCents, invoiceStatus, invoiceTotals, parseDollars,
   recordExpense, moneyPosition, todayInBusinessTz, voidInvoice, formatDay, formatPeriod, type Charge, type Invoice,
 } from '@sce/domain';
 import { useCol, useDocData } from '../lib/data';
@@ -11,10 +11,13 @@ import { businessHeaderLines } from '../lib/business';
 import { useCommand } from '../lib/commands';
 import { useAccounts } from '../lib/lookups';
 import { Badge, Card, Empty, Field, Money as M, Page, prettyDate, Segmented, Select, TextArea } from '../ui/kit';
+import { FormSheet } from '../ui/FormSheet';
 import { toast } from '../ui/toast';
 
-const tone = (s: string) => (s === 'paid' ? 'good' : s === 'overdue' ? 'bad' : s === 'draft' || s === 'void' ? 'neutral' : 'warn') as 'good' | 'bad' | 'neutral' | 'warn';
-export const STATUS_LABEL: Record<string, string> = { draft: 'Draft', unpaid: 'Unpaid', partial: 'Partly paid', overdue: 'Overdue', paid: 'Paid', void: 'Voided' };
+const tone = (s: string) => (s === 'paid' ? 'good' : s === 'overdue' ? 'bad' : s === 'draft' || s === 'void' || s === 'notSent' ? 'neutral' : 'warn') as 'good' | 'bad' | 'neutral' | 'warn';
+export const STATUS_LABEL: Record<string, string> = { draft: 'Draft', unpaid: 'Unpaid', partial: 'Partly paid', overdue: 'Overdue', paid: 'Paid', void: 'Voided', notSent: 'Finalized, not sent', sent: 'Sent' };
+/** R2-10: a finalized invoice nobody has paid yet is either still with Esther or with the client. */
+export const shownStatus = (i: Invoice, st: string): string => (st === 'unpaid' ? (i.sentOn ? 'sent' : 'notSent') : st);
 const owed = (i: Invoice) => i.totalCents - i.paidCents - i.creditedCents;
 function dueWords(i: Invoice, today: string): string {
   const d = Math.round((Date.parse(`${i.dueDate}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 864e5);
@@ -64,7 +67,7 @@ export function Money() {
       </div>
       <p className="hint" style={{ marginTop: -4 }}>Unpaid invoices are finalized invoices not yet paid. Drafts and charges not on an invoice are “Not invoiced yet” and are not counted as owed.{pos.creditCents > 0 ? ` Clients also hold ${formatCents(pos.creditCents)} of credit not yet applied.` : ''}</p>
       <div style={{ marginBottom: 12 }}><Segmented label="Show" value={tab} onChange={setTab} options={[{ value: 'invoices', label: 'Invoices' }, { value: 'unbilled', label: `Ready to invoice (${byAccount.size})` }]} /></div>
-      {tab === 'unbilled' ? (groups.length === 0 ? <Card><Empty>Every charge is on an invoice.</Empty></Card> : groups.map(([acc, cs]) => {
+      {tab === 'unbilled' ? (groups.length === 0 ? <Card><Empty>{drafts.length ? `Every charge is on an invoice. ${drafts.length} draft invoice${drafts.length === 1 ? ' is' : 's are'} waiting to be finalized.` : 'Every charge is on an invoice.'}</Empty>{drafts.length > 0 && <button className="btn btn-quiet btn-block" onClick={() => { setTab('invoices'); setFilter('attention'); }}>Show drafts</button>}</Card> : groups.map(([acc, cs]) => {
         const sorted = [...cs].sort((a, b) => a.date.localeCompare(b.date));
         const chosen = sorted.filter(isPicked);
         return (
@@ -85,8 +88,8 @@ export function Money() {
             {shown.length === 0 ? <Empty>{filter === 'attention' ? 'Nothing needs attention. No drafts and nothing overdue.' : 'No invoices here.'}</Empty> : (
               <ul className="list">{shown.map((i) => {
                 const s0 = st(i);
-                return <li key={i.id}><button className="rowlink linkish-row" onClick={() => nav(`/finances/invoice/${i.id}`)}><span className="grow"><span className="title">{accounts.byId[i.accountId]?.name ?? 'Client'}</span><br /><span className="sub">{i.number ?? 'Draft, not sent yet'} · {formatDay(i.issueDate, 'short')}{s0 === 'unpaid' || s0 === 'partial' || s0 === 'overdue' ? ` · ${dueWords(i, today)}` : ''}</span></span>
-                  <span className="inv-right"><M c={s0 === 'partial' || s0 === 'overdue' ? owed(i) : i.totalCents} /><Badge tone={tone(s0)}>{STATUS_LABEL[s0] ?? s0}</Badge></span></button></li>;
+                return <li key={i.id}><button className="rowlink linkish-row" onClick={() => nav(`/finances/invoice/${i.id}`)}><span className="grow"><span className="title">{accounts.byId[i.accountId]?.name ?? 'Client'}</span><br /><span className="sub">{i.number ?? 'Draft, not finalized'} · {formatDay(i.issueDate, 'short')}{s0 === 'unpaid' || s0 === 'partial' || s0 === 'overdue' ? ` · ${dueWords(i, today)}` : ''}{i.sentOn && s0 !== 'paid' ? ` · sent ${formatDay(i.sentOn, 'short')}` : ''}</span></span>
+                  <span className="inv-right"><M c={s0 === 'partial' || s0 === 'overdue' ? owed(i) : i.totalCents} /><Badge tone={tone(shownStatus(i, s0))}>{STATUS_LABEL[shownStatus(i, s0)] ?? s0}</Badge></span></button></li>;
               })}</ul>
             )}
           </Card>
@@ -105,12 +108,17 @@ export function InvoiceView() {
   const business = useDocData<Record<string, unknown>>('settings/businessProfile');
   const invoicing = useDocData<{ paymentInstructions?: string; footer?: string; paymentMethods?: { name: string; enabled: boolean }[] }>('settings/invoicing');
   const draftCharges = useCol<Charge>('charges', [where('invoiceId', '==', id)], id);
+  const accountId = inv.data?.accountId ?? '';
+  const isDraft = inv.data?.status === 'draft';
+  const waiting = useCol<Charge>(accountId && isDraft ? 'charges' : null, [where('accountId', '==', accountId), where('status', '==', 'open')], `open-${accountId}-${isDraft}`);
   const { run } = useCommand();
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [sheet, setSheet] = useState<null | 'add' | 'paid' | 'sent' | { change: Charge & { id: string } }>(null);
   if (!inv.data) return <Page title="Invoice" back="/finances"><Empty>{inv.loading ? 'Loading…' : 'Not found.'}</Empty></Page>;
   const i = inv.data;
   const st = invoiceStatus(i, today);
-  const lines = i.status === 'draft' ? draftCharges.data.filter((c) => c.status === 'invoiced').map((c) => ({ chargeId: c.id, date: c.date, description: c.description, amountCents: c.amountCents })) : (i.lines ?? []);
+  const lines = i.status === 'draft' ? draftCharges.data.filter((c) => c.status === 'invoiced').map((c) => ({ chargeId: c.id, date: c.date, description: c.description, amountCents: c.amountCents, charge: c })) : (i.lines ?? []).map((l) => ({ ...l, charge: null }));
+  const shown = shownStatus(i, st);
   const t = invoiceTotals(i);
   const finalize = () => run('Finalize invoice', finalizeInvoice, {
     invoiceId: id,
@@ -157,9 +165,20 @@ export function InvoiceView() {
       </ol>}
       {i.status === 'draft' && <p className="notice small">Check the lines below. <strong>Finalize</strong> gives the invoice its number and locks it; then share it with the client. Nothing is sent automatically.</p>}
       <Card>
-        <p style={{ marginTop: 0 }}><strong>{accounts.byId[i.accountId]?.name}</strong> <Badge tone={tone(st)}>{STATUS_LABEL[st] ?? st}</Badge></p>
+        <p style={{ marginTop: 0 }}><strong>{accounts.byId[i.accountId]?.name}</strong> <Badge tone={tone(shown)}>{STATUS_LABEL[shown] ?? st}</Badge></p>
         <p className="muted small">Dated {formatDay(i.issueDate, 'long')} · Due {formatDay(i.dueDate, 'long')}{st === 'unpaid' || st === 'partial' || st === 'overdue' ? ` (${dueWords(i, today)})` : ''}{i.servicePeriod ? ` · For ${formatPeriod(i.servicePeriod.from, i.servicePeriod.to)}` : ''}</p>
-        <ul className="list">{lines.map((l) => <li key={l.chargeId}><div className="grow"><div className="title">{l.description}</div><div className="sub">{formatDay(l.date)}</div></div><M c={l.amountCents} /></li>)}</ul>
+        <ul className="list">{lines.map((l) => <li key={l.chargeId}><div className="grow"><div className="title">{l.description}</div><div className="sub">{formatDay(l.date)}</div>
+          {l.charge && <div className="line-actions">
+            {changeableOnDraft(l.charge.sourceType) && <button type="button" className="linkish" onClick={() => setSheet({ change: l.charge! })} aria-label={`Change amount of ${l.description}`}>Change amount</button>}
+            <button type="button" className="linkish" aria-label={`Take ${l.description} off this invoice`} onClick={async () => { if (await run('Take off this invoice', editDraftInvoice, { invoiceId: id, remove: [l.chargeId] })) toast(`${l.description} is back in Ready to invoice. The client still owes it.`); }}>Take off invoice</button>
+          </div>}
+          </div><M c={l.amountCents} /></li>)}</ul>
+        {i.status === 'draft' && <div className="actions" style={{ marginTop: 6 }}><button type="button" className="btn btn-quiet btn-sm" onClick={() => setSheet('add')}>+ Add a charge</button></div>}
+        {i.status === 'draft' && waiting.data.length > 0 && <div className="waiting">
+          <p className="small muted" style={{ margin: '10px 0 4px' }}>Also waiting to be invoiced for this client</p>
+          <ul className="list">{waiting.data.map((c) => <li key={c.id}><div className="grow"><div className="title">{c.description}</div><div className="sub">{formatDay(c.date)}</div></div><M c={c.amountCents} />
+            <button type="button" className="btn btn-quiet btn-sm" aria-label={`Add ${c.description} to this invoice`} onClick={() => run('Add to this invoice', editDraftInvoice, { invoiceId: id, add: [c.id] })}>Add</button></li>)}</ul>
+        </div>}
         <dl className="effects" style={{ marginTop: 10 }}>
           <dt>Total</dt><dd className="num">{formatCents(i.totalCents)}</dd>
           {i.status === 'finalized' && <><dt>Paid</dt><dd className="num">{formatCents(t.paid)}</dd>{t.credited > 0 && <><dt>Credits applied</dt><dd className="num">{formatCents(t.credited)}</dd></>}<dt><strong>Balance</strong></dt><dd className="num"><strong>{formatCents(t.outstanding)}</strong></dd></>}
@@ -169,7 +188,8 @@ export function InvoiceView() {
       <div className="actions">
         {i.status === 'draft' && <button className="btn btn-primary" onClick={async () => { if (await finalize()) toast('Invoice finalized. Share it when you are ready.'); }}>Finalize invoice</button>}
         {i.status === 'draft' && <button className="btn btn-quiet" onClick={async () => { if (await run('Discard draft', discardDraftInvoice, { invoiceId: id })) nav('/finances'); }}>Discard draft</button>}
-        {i.status === 'finalized' && st !== 'paid' && <Link className="btn btn-primary" to={`/clients/${i.accountId}?action=payment`}>Record a payment</Link>}
+        {i.status === 'finalized' && st !== 'paid' && <button className="btn btn-primary" onClick={() => setSheet('paid')}>Paid in full · {formatCents(t.outstanding)}</button>}
+        {i.status === 'finalized' && st !== 'paid' && <Link className="btn btn-quiet" to={`/clients/${i.accountId}?action=payment`}>Record a partial payment</Link>}
         {i.status === 'finalized' && i.paidCents === 0 && i.creditedCents === 0 && <button className="btn btn-danger" onClick={() => { const r = prompt('Why void this invoice? Its charges return to "not invoiced" and the number is not reused.'); if (r?.trim()) void run('Void invoice', voidInvoice, { invoiceId: id, reason: r }); }}>Void</button>}
       </div>
       {i.status !== 'void' && (
@@ -179,9 +199,79 @@ export function InvoiceView() {
             <button className="btn btn-quiet" disabled={pdfBusy} onClick={() => makePdf('download')}>{i.status === 'draft' ? 'Preview PDF' : 'Download PDF'}</button>
           </div>
           <p className="hint">{i.status === 'draft' ? 'The preview is marked DRAFT. Finalize the invoice before sending it.' : 'Share opens your phone\u2019s share sheet (text, email, Drive). Nothing is sent by the app itself.'}</p>
+          {i.status === 'finalized' && (i.sentOn
+            ? <p className="small" data-testid="sent-on">Sent to the client on {formatDay(i.sentOn, 'long')}. <button type="button" className="linkish" onClick={() => run('Mark as not sent', markInvoiceSent, { invoiceId: id, day: null })}>Undo</button></p>
+            : <><p className="small muted" data-testid="sent-on">Not marked as sent. Sharing or downloading the PDF does not mark it.</p><button type="button" className="btn btn-secondary" onClick={() => setSheet('sent')}>Mark as sent</button></>)}
         </Card>
       )}
+      {sheet === 'add' && <AddDraftChargeSheet invoiceId={id} today={today} onClose={() => setSheet(null)} />}
+      {sheet === 'paid' && <PaidInFullSheet invoice={{ ...i, id }} balance={t.outstanding} today={today} onClose={() => setSheet(null)} />}
+      {sheet === 'sent' && <MarkSentSheet invoice={{ ...i, id }} today={today} onClose={() => setSheet(null)} />}
+      {sheet && typeof sheet === 'object' && <ChangeLineSheet invoiceId={id} charge={sheet.change} onClose={() => setSheet(null)} />}
     </Page>
+  );
+}
+
+function AddDraftChargeSheet({ invoiceId, today, onClose }: { invoiceId: string; today: string; onClose: () => void }) {
+  const { run } = useCommand();
+  const [f, setF] = useState({ description: '', amount: '', qty: '1', day: today });
+  return (
+    <FormSheet title="Add a charge" onClose={onClose} onSubmit={async () => {
+      let unit = 0; try { unit = parseDollars(f.amount); } catch { toast('Enter an amount'); return; }
+      if (await run('Add a charge', addChargeToDraft, { invoiceId, description: f.description, category: 'other', qty: Math.max(1, Math.round(Number(f.qty) || 1)), unitCents: unit, day: f.day })) onClose();
+    }}>
+      <Field label="What is it for?" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} required maxLength={120} placeholder="Fly spray" />
+      <div className="row2"><Field label="Price" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} required placeholder="0.00" /><Field label="How many" inputMode="numeric" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} required /></div>
+      <Field label="Date" type="date" value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} required />
+      <p className="hint">This adds to what the client owes. If you take it off the invoice later, it waits in Ready to invoice.</p>
+    </FormSheet>
+  );
+}
+
+function ChangeLineSheet({ invoiceId, charge, onClose }: { invoiceId: string; charge: Charge & { id: string }; onClose: () => void }) {
+  const { run } = useCommand();
+  const [amount, setAmount] = useState((charge.amountCents / 100).toFixed(2));
+  const [reason, setReason] = useState('');
+  return (
+    <FormSheet title={`Change ${charge.description}`} onClose={onClose} onSubmit={async () => {
+      let cents = 0; try { cents = parseDollars(amount); } catch { toast('Enter an amount'); return; }
+      if (await run('Change amount', changeDraftLine, { invoiceId, chargeId: charge.id, newAmountCents: cents, reason })) onClose();
+    }}>
+      <Field label="New amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+      <Field label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={120} placeholder="Front shoes reset" />
+      <p className="hint">The original amount stays in the history; the corrected line replaces it on this draft.</p>
+    </FormSheet>
+  );
+}
+
+function PaidInFullSheet({ invoice, balance, today, onClose }: { invoice: Invoice & { id: string }; balance: number; today: string; onClose: () => void }) {
+  const { run } = useCommand();
+  const settings = useDocData<{ paymentMethods?: { id: string; name: string; enabled: boolean }[] }>('settings/invoicing');
+  const methods = (settings.data?.paymentMethods ?? []).filter((m) => m.enabled);
+  const [method, setMethod] = useState('');
+  const [day, setDay] = useState(today);
+  const [reference, setRef] = useState('');
+  return (
+    <FormSheet title={`Paid in full · ${formatCents(balance)}`} onClose={onClose} onSubmit={async () => {
+      if (await run('Record payment', recordPayment, { accountId: invoice.accountId, day, amountCents: balance, method: method || methods[0]?.id || 'cash', reference, allocations: [{ invoiceId: invoice.id, amountCents: balance }] })) { toast(`${invoice.number} paid in full`); onClose(); }
+    }}>
+      <p style={{ marginTop: 0 }}>Records a payment of exactly <strong className="num">{formatCents(balance)}</strong>, the balance of {invoice.number}.</p>
+      <div className="row2"><Select label="Method" value={method || methods[0]?.id || ''} onChange={(e) => setMethod(e.target.value)} options={methods.map((m) => ({ value: m.id, label: m.name }))} /><Field label="Date received" type="date" value={day} max={today} onChange={(e) => setDay(e.target.value)} required /></div>
+      <Field label="Reference (optional)" value={reference} onChange={(e) => setRef(e.target.value)} placeholder="Check #" maxLength={60} />
+    </FormSheet>
+  );
+}
+
+function MarkSentSheet({ invoice, today, onClose }: { invoice: Invoice & { id: string }; today: string; onClose: () => void }) {
+  const { run } = useCommand();
+  const [day, setDay] = useState(today);
+  return (
+    <FormSheet title={`Mark ${invoice.number} as sent`} submitLabel="Continue" onClose={onClose} onSubmit={async () => {
+      if (await run('Mark as sent', markInvoiceSent, { invoiceId: invoice.id, day })) { toast(`${invoice.number} marked as sent`); onClose(); }
+    }}>
+      <Field label="Sent on" type="date" value={day} min={invoice.issueDate} max={today} onChange={(e) => setDay(e.target.value)} required />
+      <p className="hint">Only records the date. The app does not send anything.</p>
+    </FormSheet>
   );
 }
 

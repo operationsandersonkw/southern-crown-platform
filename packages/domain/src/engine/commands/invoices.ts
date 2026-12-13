@@ -1,8 +1,11 @@
 /** Invoices (I1, I2, P6): drafts are editable; finalized invoices are immutable snapshots. */
 import type { Day } from '../../dates';
+import { formatDay } from '../../format';
 import { Doc, EngineError, PlanBuilder, PostingPlan } from '../plan';
 import type { Charge, CreditLot, Invoice, InvoiceLine } from '../types';
-import { builder, Ctx, financeSettings, mustAccount, outstanding, P } from './common';
+import { builder, Ctx, financeSettings, mustAccount, outstanding, P, postCharge, requireCents } from './common';
+import { correctChargeAmount } from './corrections';
+import { flagAppliedHorseUse } from './board';
 
 export type InvoiceStatus = 'draft' | 'void' | 'paid' | 'partial' | 'overdue' | 'unpaid';
 
@@ -76,6 +79,64 @@ export async function discardDraftInvoice(ctx: Ctx, input: { invoiceId: string }
   }
   b.update(inv, { status: 'void', voidReason: 'Draft discarded', chargeIds: [], totalCents: 0 });
   return b.finish('Discarded draft invoice');
+}
+
+/** Lines that come from a lesson or package are corrected there, not on the invoice. */
+const FROM_ELSEWHERE = new Set(['lesson', 'package', 'horseUseCredit', 'opening', 'care']);
+export const changeableOnDraft = (sourceType: string): boolean => !FROM_ELSEWHERE.has(sourceType);
+
+/**
+ * Add a new charge straight onto a draft (R2-10). It is an ordinary charge: taking it off the draft
+ * later leaves it waiting to be invoiced, and discarding it needs removeCharge, like any other.
+ */
+export async function addChargeToDraft(ctx: Ctx, input: { invoiceId: string; description: string; category: string; qty: number; unitCents: number; day: Day }): Promise<PostingPlan> {
+  if (!input.description?.trim()) throw new EngineError('description-required', 'Describe the charge');
+  if (!Number.isInteger(input.qty) || input.qty < 1) throw new EngineError('bad-qty', 'Quantity must be a whole number');
+  requireCents(input.unitCents, 'Price', { min: 1 });
+  const b = builder(ctx, 'addChargeToDraft');
+  const inv = await b.must<Invoice>(P.invoice(input.invoiceId), 'The invoice');
+  if (inv.data.status !== 'draft') throw new EngineError('not-draft', 'Charges can only be added to a draft. Finalized invoices stay as they were sent.');
+  const id = `custom_${ctx.commandId}_r0`;
+  const amount = input.qty * input.unitCents;
+  postCharge(b, id, { accountId: inv.data.accountId, riderId: null, horseId: null, date: input.day, servicePeriod: null, category: input.category || 'other', description: input.description.trim(), qty: input.qty, unitCents: input.unitCents, amountCents: amount, sourceType: 'custom', sourceId: inv.id });
+  await attachCharges(b, inv.data.accountId, [id], inv.id);
+  b.update(inv, { chargeIds: [...inv.data.chargeIds, id], totalCents: inv.data.totalCents + amount });
+  b.line({ label: 'Added to the draft invoice', kind: 'info' });
+  return b.finish(`Added “${input.description.trim()}” to a draft invoice`);
+}
+
+/** Change the amount of a line on a draft. The old charge is removed and a corrected one takes its place on the same draft. */
+export async function changeDraftLine(ctx: Ctx, input: { invoiceId: string; chargeId: string; newAmountCents: number; reason: string }): Promise<PostingPlan> {
+  if (!input.reason?.trim()) throw new EngineError('reason-required', 'Please give a reason');
+  requireCents(input.newAmountCents, 'New amount', { min: 1 });
+  const b = builder(ctx, 'changeDraftLine');
+  const inv = await b.must<Invoice>(P.invoice(input.invoiceId), 'The invoice');
+  if (inv.data.status !== 'draft') throw new EngineError('not-draft', 'Only lines on a draft can be changed. Finalized invoices are corrected with a credit or a new charge.');
+  if (!inv.data.chargeIds.includes(input.chargeId)) throw new EngineError('not-on-invoice', 'That line is not on this draft');
+  const ch = await b.must<Charge>(P.charge(input.chargeId), 'The line');
+  if (ch.data.sourceType === 'care') throw new EngineError('use-specific', 'This line comes from a Barn Care visit. Enter the actual amount on the visit, or take it off this invoice.');
+  if (FROM_ELSEWHERE.has(ch.data.sourceType)) throw new EngineError('use-specific', 'This line comes from a lesson or package. Change it there, or take it off this invoice.');
+  const board = ch.data.sourceType === 'board' || ch.data.sourceType === 'boardAddOn';
+  const { base } = await correctChargeAmount(b, ctx, ch, input.newAmountCents, input.reason.trim(), board ? 'Board adjustment' : 'Adjustment');
+  if (board) await flagAppliedHorseUse(b, ch.data, base, input.newAmountCents);
+  return b.finish(`Changed a draft line: ${input.reason.trim()}`);
+}
+
+/**
+ * Record that a finalized invoice was sent to the client, and on which day (R2-10). Downloading or
+ * sharing a PDF does not count: Esther says when it went out. `day: null` undoes a mistake.
+ * Amounts are untouched.
+ */
+export async function markInvoiceSent(ctx: Ctx, input: { invoiceId: string; day: Day | null }): Promise<PostingPlan> {
+  const b = builder(ctx, 'markInvoiceSent');
+  const inv = await b.must<Invoice>(P.invoice(input.invoiceId), 'The invoice');
+  if (inv.data.status !== 'finalized') throw new EngineError('not-finalized', 'Only a finalized invoice can be sent');
+  if (input.day && !/^\d{4}-\d{2}-\d{2}$/.test(input.day)) throw new EngineError('bad-date', 'Choose a date');
+  if (input.day && input.day < inv.data.issueDate) throw new EngineError('bad-date', 'An invoice cannot be sent before its date');
+  if (input.day && input.day > ctx.today) throw new EngineError('bad-date', 'The sent date cannot be in the future');
+  b.update(inv, { sentOn: input.day });
+  b.line({ label: input.day ? `Marked as sent on ${formatDay(input.day, 'long')}` : 'Marked as not sent', kind: 'info' });
+  return b.finish(input.day ? `Marked ${inv.data.number} as sent` : `Marked ${inv.data.number} as not sent`);
 }
 
 export interface FinalizeInput {

@@ -178,7 +178,7 @@ try {
   await page.getByRole('link', { name: 'Create invoice' }).click();
   await page.getByRole('button', { name: /^Create invoice/ }).first().click();
   await confirmPreview();
-  await page.getByRole('button', { name: /The Parker Family.*Draft, not sent yet/ }).click();
+  await page.getByRole('button', { name: /The Parker Family.*Draft, not finalized/ }).click();
   await page.getByText('Finalize gives the invoice its number').waitFor();
   await page.getByRole('button', { name: 'Finalize invoice' }).click();
   await confirmPreview(/SCE-\d{4}-0001/);
@@ -191,7 +191,7 @@ try {
   if (pdfHead !== '%PDF-' || !/^SCE-\d{4}-0001\.pdf$/.test(dl.suggestedFilename())) throw new Error(`Bad invoice PDF: ${pdfHead} ${dl.suggestedFilename()}`);
 
   S('partial payment ($100 of $240)');
-  await page.getByRole('link', { name: 'Record a payment' }).click();
+  await page.getByRole('link', { name: 'Record a partial payment' }).click();
   await page.getByLabel('Amount received', { exact: true }).fill('100');
   await page.getByLabel('Amount received', { exact: true }).blur();
   await page.getByRole('button', { name: 'Preview' }).click();
@@ -292,6 +292,22 @@ try {
     await page.getByText(/The next eight weeks are put on the schedule/).waitFor();
     await page.getByRole('button', { name: 'Set up repeating lesson' }).click();
     await page.getByText(/Repeating lesson set up: [0-9]+ lessons scheduled/).waitFor();
+    // Setting the same repeating lesson up again is caught before anything is saved (R2-7).
+    await page.goto('http://127.0.0.1:5173/lessons/new');
+    await page.getByRole('radiogroup', { name: 'Lesson type' }).waitFor();          // type and price always shown
+    await page.getByText(/Trainer: you\./).waitFor();                              // no trainers yet: says so
+    await page.getByLabel('Client', { exact: true }).selectOption({ label: 'The Parker Family' });
+    await page.getByLabel('Rider', { exact: true }).selectOption({ label: 'Ava Parker' });
+    await page.getByLabel('Date', { exact: true }).fill(tomorrow);
+    await page.getByRole('radio', { name: 'Every week' }).click();
+    await page.getByLabel('Time', { exact: true }).fill('16:00');
+    await page.getByRole('button', { name: 'Set up repeating lesson' }).click();
+    await page.getByTestId('lesson-clash').getByText('This looks like a duplicate').waitFor();
+    await page.getByTestId('lesson-clash').getByText(/Ava Parker already has a lesson/).first().waitFor();
+    await shot('06-lesson-duplicate');
+    await page.getByRole('button', { name: 'Change the lesson' }).click();
+    await page.getByTestId('lesson-clash').waitFor({ state: 'detached' });
+    await page.goto('http://127.0.0.1:5173/lessons');
     await page.getByRole('radio', { name: 'Week' }).click();
     await page.getByRole('button', { name: 'Next' }).click();
     await page.getByLabel('repeating lesson').first().waitFor();
@@ -434,6 +450,54 @@ try {
   await page.goto('http://127.0.0.1:5173/more');
   await page.getByRole('button', { name: 'Add sample data' }).click();
   await page.getByText('Sample data can only be added to an empty demo.').waitFor();
+
+  S('invoice workflow: edit a draft, finalize, mark as sent, paid in full (R2-10)');
+  {
+    await nav('Finances');
+    await page.getByRole('button', { name: /Sophie Delgado.*Draft, not finalized/ }).click();
+    await page.getByText('Finalize gives the invoice its number').waitFor();
+    // Add a charge straight onto the draft.
+    await page.getByRole('button', { name: '+ Add a charge' }).click();
+    await page.getByLabel('What is it for?', { exact: true }).fill('Fly spray');
+    await page.getByLabel('Price', { exact: true }).fill('15');
+    await page.getByRole('dialog').getByRole('button', { name: 'Preview', exact: true }).click();
+    await confirmPreview('$15.00');
+    // Care lines are corrected on the visit, so they offer no amount change here.
+    if (await page.getByRole('button', { name: /^Change amount of Trim|^Change amount of Front/ }).count()) throw new Error('Care line offers an amount change on the invoice');
+    await page.getByRole('button', { name: 'Change amount of Fly spray' }).click();
+    await page.getByLabel('New amount', { exact: true }).fill('20');
+    await page.getByLabel('Reason', { exact: true }).fill('Two bottles');
+    await page.getByRole('dialog').getByRole('button', { name: 'Preview', exact: true }).click();
+    await confirmPreview('$20.00');
+    // Take it off: it is still owed and waits to be invoiced; then put it back.
+    await page.getByRole('button', { name: /^Take Fly spray.* off this invoice/ }).click();
+    await confirmPreview();
+    await page.getByText(/back in Ready to invoice/).waitFor();
+    await page.getByRole('button', { name: /^Add Fly spray.* to this invoice/ }).click();
+    await confirmPreview();
+    await page.locator('dl.effects').getByText('$180.00').waitFor();            // farrier 160 + spray 20
+    await shot('18-draft-edited');
+    await page.getByRole('button', { name: 'Finalize invoice' }).click();
+    await confirmPreview(/SCE-\d{4}-\d{4}/);
+    await page.getByText('Finalized, not sent').first().waitFor();
+    const [pdf] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download PDF' }).click()]);
+    await pdf.path();
+    await page.getByTestId('sent-on').getByText(/Not marked as sent/).waitFor();   // a download is not "sent"
+    await page.getByRole('button', { name: 'Mark as sent' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await confirmPreview(/Marked as sent/);
+    await page.getByTestId('sent-on').getByText(/Sent to the client on/).waitFor();
+    await page.locator('.badge', { hasText: /^Sent$/ }).waitFor();
+    await page.getByRole('button', { name: 'Paid in full · $180.00' }).click();
+    await page.getByRole('dialog', { name: /Paid in full/ }).getByText('$180.00').first().waitFor();
+    await page.getByRole('dialog').getByRole('button', { name: 'Preview', exact: true }).click();
+    await confirmPreview('$180.00');
+    await page.locator('.badge', { hasText: /^Paid$/ }).waitFor();
+    if (await page.getByRole('button', { name: /Paid in full/ }).count()) throw new Error('Paid in full still offered after payment');
+    await shot('19-invoice-paid');
+    await nav('Clients');
+    await expectBalance('Sophie Delgado', '$730.00');                            // board still unpaid; farrier + spray paid
+  }
 
   S('Website Studio: suggested pages, edit, save, preview (nothing published)');
   await page.goto('http://127.0.0.1:5173/more');

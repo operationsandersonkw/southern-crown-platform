@@ -52,6 +52,8 @@ export interface Invoice {
   creditedCents: number;            // noncash allocations (credit memos)
   snapshot?: Record<string, unknown>;
   voidReason?: string | null;
+  /** The day Esther says it went to the client. Sharing a PDF does not set it. */
+  sentOn?: Day | null;
 }
 
 export interface Payment {

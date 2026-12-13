@@ -7,3 +7,4 @@ export * from './boardingPolicy';
 export * from './format';
 export * from './horseRecords';
 export * from './lessonSeries';
+export * from './lessonConflicts';

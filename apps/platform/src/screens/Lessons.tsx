@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { addDoc, serverTimestamp, updateDoc, where } from 'firebase/firestore';
-import { completeLesson, describeSeries, formatCents, formatDay, formatTime, reverseLessonSettlement, todayInBusinessTz, weekdayOf, WEEKDAYS, type LessonSeries } from '@sce/domain';
+import { addDoc, getDocs, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
+import { completeLesson, describeSeries, formatCents, formatDay, formatTime, reverseLessonSettlement, todayInBusinessTz, weekdayOf, WEEKDAYS, lessonClashes, seriesDates, addDaysTo, SERIES_WINDOW_DAYS, type LessonClash, type LessonSeries, type ScheduledLessonLike } from '@sce/domain';
 import { can, useProfile } from '../lib/auth';
 import { useCol, useDocData, dref, cref, type Row } from '../lib/data';
 import { useCommand } from '../lib/commands';
@@ -173,6 +173,35 @@ function LessonSheet({ l, label, onClose, onComplete, onCorrect }: { l: Row<Less
   );
 }
 
+const CLASH_TITLE = { duplicate: 'Already scheduled', rider: 'Rider already busy', horse: 'Horse already booked', trainer: 'Trainer already teaching' } as const;
+
+function ClashNotice({ list, riderName, horses, trainers, accounts, busy, onAnyway, onCancel }: {
+  list: LessonClash[]; riderName: string; horses: { id: string; name: string }[]; trainers: { id: string; name: string }[]; accounts: { id: string; name: string }[];
+  busy: boolean; onAnyway: (e: MouseEvent) => void; onCancel: () => void;
+}) {
+  const at = (c: LessonClash) => `${formatDay(c.date, 'weekday')}${c.existing.time ? ` at ${formatTime(c.existing.time)}` : ''}`;
+  const who = (c: LessonClash) => accounts.find((a) => a.id === (c.existing as { accountId?: string }).accountId)?.name ?? 'another client';
+  const line = (c: LessonClash) => {
+    if (c.kind === 'duplicate') return `${riderName} already has a lesson ${at(c)}.`;
+    if (c.kind === 'rider') return `${riderName} has another lesson ${at(c)}.`;
+    if (c.kind === 'horse') return `${horses.find((h) => h.id === c.existing.horseId)?.name ?? 'This horse'} is in ${who(c)}'s lesson ${at(c)}.`;
+    return `${trainers.find((t) => t.id === c.existing.trainerId)?.name ?? 'The trainer'} is teaching ${who(c)} ${at(c)}. That's fine for a group lesson.`;
+  };
+  const dup = list.some((c) => c.kind === 'duplicate');
+  const shown = list.slice(0, 4);
+  return (
+    <div className="notice clash" role="alert" data-testid="lesson-clash">
+      <strong>{dup ? 'This looks like a duplicate' : 'Check the schedule'}</strong>
+      <ul>{shown.map((c, i) => <li key={i}><span className="badge-ish">{CLASH_TITLE[c.kind]}</span> {line(c)}</li>)}</ul>
+      {list.length > shown.length && <p className="hint">And {list.length - shown.length} more on later dates.</p>}
+      <div className="actions" style={{ marginTop: 8 }}>
+        <button type="button" className="btn btn-quiet" onClick={onCancel}>Change the lesson</button>
+        <button type="button" className="btn btn-quiet" disabled={busy} onClick={onAnyway}>{dup ? 'Schedule it anyway' : 'Schedule anyway'}</button>
+      </div>
+    </div>
+  );
+}
+
 export function LessonForm() {
   const nav = useNavigate();
   const me = useProfile();
@@ -196,7 +225,23 @@ export function LessonForm() {
   // Choose the only rider automatically.
   useEffect(() => { if (f.accountId && !f.riderId) { const act = riders.data.filter((r) => r.active !== false); if (act.length === 1) setF((s) => ({ ...s, riderId: act[0]!.id })); } }, [riders.data, f.accountId, f.riderId]);
 
-  const save = async (e: FormEvent, completeNow: boolean) => {
+  // Checked before saving: duplicates and overlaps (R2-7). Esther can still schedule on purpose.
+  const [clashes, setClashes] = useState<{ sig: string; list: LessonClash[]; completeNow: boolean } | null>(null);
+  const sig = JSON.stringify([f.accountId, f.riderId, f.horseId, trainerId, f.date, f.time, f.repeat, f.until]);
+  const checkClashes = async (): Promise<LessonClash[]> => {
+    const one: ScheduledLessonLike = { date: f.date, time: f.time, riderId: f.riderId, horseId: f.horseId || null, trainerId: trainerId || null };
+    let dates = [f.date];
+    if (f.repeat !== 'none') {
+      const from = today > f.date ? today : f.date;
+      dates = seriesDates({ weekday: weekdayOf(f.date), intervalWeeks: f.repeat === '2' ? 2 : 1, start: f.date, end: f.until || null }, from, addDaysTo(from, SERIES_WINDOW_DAYS));
+      if (!dates.length) return [];
+    }
+    const snap = await getDocs(query(cref('lessons'), where('date', '>=', dates[0]!), where('date', '<=', dates[dates.length - 1]!)));
+    const existing = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ScheduledLessonLike, 'id'>) }));
+    return lessonClashes(dates.map((date) => ({ ...one, date })), existing);
+  };
+
+  const save = async (e: FormEvent, completeNow: boolean, anyway = false) => {
     e.preventDefault();
     setErr(null);
     if (!f.accountId || !f.riderId || !typeId) { setErr('Choose a client, a rider and a lesson type.'); return; }
@@ -204,6 +249,10 @@ export function LessonForm() {
     if (f.repeat !== 'none' && f.until && f.until < f.date) { setErr('The last date must be after the first lesson.'); return; }
     setBusy(true);
     try {
+      if (!(anyway && clashes?.sig === sig)) {
+        const list = await checkClashes();
+        if (list.length) { setClashes({ sig, list, completeNow }); setBusy(false); return; }
+      }
       if (f.repeat !== 'none') {
         const r = await createSeries({ accountId: f.accountId, riderId: f.riderId, horseId: f.horseId || null, lessonTypeId: typeId, trainerId: trainerId || null, weekday: weekdayOf(f.date), time: f.time, intervalWeeks: f.repeat === '2' ? 2 : 1, start: f.date, end: f.until || null, notes: f.notes.trim(), status: 'active' }, me.uid);
         done.current = true;
@@ -230,16 +279,20 @@ export function LessonForm() {
           <Select label="Client" value={f.accountId} onChange={set('accountId')} placeholder="Choose a client" options={accounts.active.map((a) => ({ value: a.id, label: a.name }))} required />
           <Select label="Rider" value={f.riderId} onChange={set('riderId')} placeholder={f.accountId ? (riders.data.length ? 'Choose a rider' : 'Add a rider on the client page first') : 'Choose a client first'} options={riders.data.filter((r) => r.active !== false).map((r) => ({ value: r.id, label: r.name }))} required />
           <Select label="Horse" value={f.horseId} onChange={set('horseId')} placeholder="Not set" options={horses.sorted.filter((h) => h.status !== 'archived' && h.lessonUse?.eligible !== false).map((h) => ({ value: h.id, label: `${h.name}${h.classifications?.includes('private') ? ' (privately owned)' : ''}` }))} />
-          {types.usable.length > 1 ? (
+          {types.usable.length === 0 ? (
+            <p className="notice">No lesson types yet. <Link to="/settings/services">Add one in Services &amp; Pricing</Link>.</p>
+          ) : (
             <div className="field"><span className="field-label">Lesson type</span>
               <div className="type-pick" role="radiogroup" aria-label="Lesson type">{types.usable.map((t) => (
                 <button type="button" key={t.id} role="radio" aria-checked={typeId === t.id} className={typeId === t.id ? 'on' : ''} onClick={() => setF({ ...f, lessonTypeId: t.id })}>
                   <span className="title">{t.name}</span>{prices[t.id] != null && <span className="sub num">{formatCents(prices[t.id]!)}</span>}
                 </button>))}</div>
             </div>
-          ) : null}
+          )}
           {price != null && price > 0 && <p className="hint" style={{ marginTop: -4 }}>{formatCents(price)} when completed, unless the client has a package credit. Nothing is charged until then.</p>}
-          {trainers.length > 1 && <Select label="Trainer" value={trainerId} onChange={set('trainerId')} placeholder="Choose" options={trainers.map((t) => ({ value: t.id, label: t.name }))} />}
+          {trainers.length > 0
+            ? <Select label="Trainer" value={trainerId} onChange={set('trainerId')} placeholder="Choose a trainer" options={trainers.map((t) => ({ value: t.id, label: t.name }))} />
+            : <p className="hint">Trainer: you. <Link to="/settings/lessons">Add trainers</Link> to choose who teaches each lesson.</p>}
           <div className="row2"><Field label="Date" type="date" value={f.date} onChange={set('date')} required /><Field label={f.repeat !== 'none' ? 'Time' : 'Time (optional)'} type="time" value={f.time} onChange={set('time')} required={f.repeat !== 'none'} /></div>
           <div className="field"><span className="field-label">Repeat</span><Segmented label="Repeat" value={f.repeat} onChange={(v) => setF({ ...f, repeat: v })} options={[{ value: 'none', label: 'Once' }, { value: '1', label: 'Every week' }, { value: '2', label: 'Every 2 weeks' }]} /></div>
           {f.repeat !== 'none' && <>
@@ -248,6 +301,8 @@ export function LessonForm() {
           <TextArea label="Notes" value={f.notes} onChange={set('notes')} maxLength={500} />
         </Card>
         {err && <p className="notice" role="alert">{err}</p>}
+        {clashes && clashes.sig === sig && <ClashNotice list={clashes.list} riderName={riders.data.find((r) => r.id === f.riderId)?.name ?? 'This rider'} horses={horses.sorted} trainers={trainers} accounts={accounts.active} busy={busy}
+          onAnyway={(e) => save(e as unknown as FormEvent, clashes.completeNow, true)} onCancel={() => setClashes(null)} />}
         <div className="actions">
           {past && <button type="button" className="btn btn-primary" disabled={busy} onClick={(e) => save(e as unknown as FormEvent, true)}>Save and complete</button>}
           <button className={past ? 'btn btn-quiet' : 'btn btn-primary'} disabled={busy}>{f.repeat !== 'none' ? 'Set up repeating lesson' : past ? 'Save as scheduled' : 'Schedule'}</button>

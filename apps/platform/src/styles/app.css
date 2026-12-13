@@ -346,3 +346,10 @@ details.card > summary::-webkit-details-marker { display: none; }
 details.card > summary::after { content: ' ›'; }
 details.card[open] > summary::after { content: ' ⌄'; }
 button.rowlink:disabled { cursor: default; opacity: 1; color: inherit; }
+.notice.clash ul { margin: 6px 0 0; padding-left: 18px; }
+.notice.clash li { margin: 4px 0; }
+.notice.clash .badge-ish { font-weight: 600; margin-right: 4px; }
+.line-actions { display: flex; gap: 14px; margin-top: 4px; flex-wrap: wrap; }
+.line-actions .linkish { font-size: 0.85rem; }
+.waiting .list li { gap: 8px; }
+button.linkish { background: none; border: 0; padding: 4px 0; font: inherit; color: var(--sce-primary); text-decoration: underline; cursor: pointer; min-height: 32px; }

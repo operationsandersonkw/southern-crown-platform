@@ -10,7 +10,7 @@ import {
   completeLesson, reverseLessonSettlement, recordPackagePurchase, createDraftInvoice, finalizeInvoice, voidInvoice,
   discardDraftInvoice, recordPayment, applyAccountCredit, refundPayment, reverseAllocation, runBoardForAccount,
   correctBoardCharge, setBoardRunStatus, recordCharges, recordExpense, recordOpeningBalance, adjustHorseUseCredit,
-  addTradeCredit, StalePreviewError, saveCareVisit, billCareVisit, recordCareActuals, payCareProvider, reconcileCareVisit,
+  addTradeCredit, StalePreviewError, editDraftInvoice, addChargeToDraft, changeDraftLine, markInvoiceSent, saveCareVisit, billCareVisit, recordCareActuals, payCareProvider, reconcileCareVisit, completeCareVisit,
 } from '../../packages/domain/src/index.ts';
 import { FirestoreReader, commitPlan } from '../../packages/data/src/firestore.ts';
 
@@ -84,6 +84,33 @@ describe('engine writes are accepted by the security rules (owner)', () => {
     expect(memo).toBeTruthy();
   });
 
+  it('R2-10: draft editing, mark as sent and pay in full are accepted; sent date cannot touch amounts', async () => {
+    await assertSucceeds(exec(OWNER, completeLesson, { lessonId: 'L1' }));
+    await assertSucceeds(exec(OWNER, recordCharges, { accountId: 'acc1', day: '2027-01-10', sourceType: 'care', sourceId: 'v1', lines: [{ key: 'farrier', description: 'Trim', category: 'farrier', qty: 1, unitCents: 6000 }] }));
+    const d = await exec(OWNER, createDraftInvoice, { accountId: 'acc1', chargeIds: ['lesson_L1_r0', 'care_v1_farrier_r0'], issueDate: TODAY });
+    const inv = idIn(d, 'invoices');
+    await assertSucceeds(exec(OWNER, addChargeToDraft, { invoiceId: inv, description: 'Fly spray', category: 'other', qty: 1, unitCents: 1500, day: TODAY }));
+    const spray = (await read(`invoices/${inv}`)).chargeIds.find((c) => c.startsWith('custom_'));
+    await assertSucceeds(exec(OWNER, changeDraftLine, { invoiceId: inv, chargeId: spray, newAmountCents: 2000, reason: 'Two bottles' }));
+    await assertSucceeds(exec(OWNER, editDraftInvoice, { invoiceId: inv, remove: ['lesson_L1_r0'] }));
+    expect((await read('charges/lesson_L1_r0')).status).toBe('open');
+    await assertSucceeds(exec(OWNER, finalizeInvoice, { invoiceId: inv, snapshot: {} }));
+    expect((await read(`invoices/${inv}`)).totalCents).toBe(8000);
+    await assertSucceeds(exec(OWNER, markInvoiceSent, { invoiceId: inv, day: TODAY }));
+    expect((await read(`invoices/${inv}`)).sentOn).toBe(TODAY);
+    await assertFails(exec(STAFF, markInvoiceSent, { invoiceId: inv, day: null }));
+    await assertSucceeds(exec(OWNER, recordPayment, { accountId: 'acc1', day: TODAY, amountCents: 8000, method: 'check', allocations: [{ invoiceId: inv, amountCents: 8000 }] }));
+    expect((await read(`invoices/${inv}`)).paidCents).toBe(8000);
+    // Writing a malformed sent date directly is refused by the rules.
+    const db = dbAs(OWNER);
+    const { writeBatch, serverTimestamp } = await import('firebase/firestore');
+    const b = writeBatch(db);
+    const cur = await read(`invoices/${inv}`);
+    b.update(doc(db, 'invoices', inv), { sentOn: 'yesterday', rev: cur.rev + 1, updatedAt: serverTimestamp(), updatedBy: OWNER, commandId: 'cmdbad0001' });
+    b.set(doc(db, 'commands', 'cmdbad0001'), { type: 'x', actorUid: OWNER, at: serverTimestamp(), reads: 0, summary: 'x' });
+    await assertFails(b.commit());
+  });
+
   it('board run, supplemental, corrections, care, expenses, adjustments, drafts and voids', async () => {
     await assertSucceeds(exec(OWNER, adjustHorseUseCredit, { accountId: 'acc2', amountCents: 3000, day: '2027-01-01', reason: 'Opening grant' }));
     const run = await exec(OWNER, runBoardForAccount, { month: '2027-01', accountId: 'acc2' });
@@ -127,6 +154,22 @@ describe('engine writes are accepted by the security rules (owner)', () => {
     await expect(exec(OWNER, saveCareVisit, { visitId: 'v1', date: '2027-01-20', providerName: 'x', categoryId: 'care_farrier', lines: [{ key: 'l9', horseId: 'h2', service: 'x', billTo: 'farm', estimateCents: 1 }] })).rejects.toThrow(/reconciled/);
     await assertFails(setDoc(doc(dbAs(OWNER), 'careVisits/v1'), { status: 'planned' }, { merge: true }));   // the rules close it too
     await assertFails(exec(STAFF, payCareProvider, { visitId: 'v1', datePaid: TODAY, amountCents: 100, method: 'cash' }));
+  });
+
+  it('R2-4: group appointment completed with a horse not seen, next appointment planned, horse history written', async () => {
+    await t.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'catalog/care_farrier'), { name: 'Farrier', incomeCategoryId: 'careReimbursements' }); });
+    await assertSucceeds(exec(OWNER, saveCareVisit, { visitId: 'v2', date: '2027-01-20', providerName: 'Smith Farrier', categoryId: 'care_farrier', kind: 'farrier', repeatWeeks: 6, lines: [
+      { key: 'l0', horseId: 'h1', service: 'Trim', billTo: 'owner', accountId: 'acc2', estimateCents: 5000 },
+      { key: 'l1', horseId: 'h2', service: 'Trim', billTo: 'farm', estimateCents: 5000 },
+    ] }));
+    await assertSucceeds(exec(OWNER, billCareVisit, { visitId: 'v2' }));
+    await assertSucceeds(exec(OWNER, completeCareVisit, { visitId: 'v2', seen: { l0: false }, actuals: { l1: 5000 }, nextDate: '2027-03-03' }));
+    const v = await read('careVisits/v2');
+    expect(v.lines[0].seen).toBe(false);
+    expect((await read('charges/care_v2_l0_r0')).status).toBe('void');
+    expect((await read(`careVisits/${v.nextVisitId}`)).date).toBe('2027-03-03');
+    // The app then writes the history entry for each horse seen (allowed for care staff too).
+    await assertSucceeds(setDoc(doc(dbAs(OWNER), 'horseRecords/care-v2-l1'), { horseId: 'h2', kind: 'farrier', date: '2027-01-20', title: 'Trim', provider: 'Smith Farrier', notes: '', nextDue: '2027-03-03', sharing: 'barn', careVisitId: 'v2', updatedBy: OWNER }));
   });
 
   it('a stale preview is refused inside the real transaction', async () => {

@@ -11,7 +11,7 @@ import type { Day } from '../../dates';
 import { parseDay } from '../../dates';
 import { Doc, EngineError, PlanBuilder, PostingPlan } from '../plan';
 import type { Charge, Invoice } from '../types';
-import { builder, bumpMonth, Ctx, financeSettings, mustAccount, P, postCharge, requireCents } from './common';
+import { builder, bumpMonth, Ctx, financeSettings, mustAccount, neutralizeCharge, P, postCharge, requireCents } from './common';
 import { correctChargeAmount } from './corrections';
 import { addDays, attachCharges } from './invoices';
 
@@ -24,7 +24,24 @@ export interface CareLine {
   estimateCents: number;
   actualCents?: number | null;
   chargeId?: string | null;         // the current charge revision for billed owner lines
+  /** Set when the appointment is completed: false = the horse was not seen (R2-4). */
+  seen?: boolean | null;
+  note?: string;
 }
+
+/** Barn Care appointment types (R2-4). The catalog category decides the income and expense lines. */
+export const CARE_KINDS = ['farrier', 'vet', 'vaccinations', 'dental', 'coggins', 'other'] as const;
+export type CareKind = typeof CARE_KINDS[number];
+export const CARE_KIND_LABEL: Record<CareKind, string> = { farrier: 'Farrier', vet: 'Routine vet', vaccinations: 'Vaccinations', dental: 'Dental', coggins: 'Coggins', other: 'Other' };
+export const CARE_KIND_CATEGORY: Record<CareKind, string> = { farrier: 'care_farrier', vet: 'care_vet', vaccinations: 'care_vet', dental: 'care_dental', coggins: 'care_vet', other: 'care_vet' };
+export const CARE_KIND_SERVICE: Record<CareKind, string> = { farrier: 'Trim', vet: 'Routine exam', vaccinations: 'Vaccinations', dental: 'Dental float', coggins: 'Coggins test', other: '' };
+/** Usual repeat, in weeks, offered for the next appointment. */
+export const CARE_KIND_WEEKS: Record<CareKind, number | null> = { farrier: 6, vet: 52, vaccinations: 26, dental: 52, coggins: 52, other: null };
+export const careKindOf = (v: Pick<CareVisit, 'kind' | 'categoryId'>): CareKind =>
+  v.kind ?? (v.categoryId === 'care_farrier' ? 'farrier' : v.categoryId === 'care_dental' ? 'dental' : 'vet');
+/** The horse history entry a completed appointment writes. */
+export const CARE_KIND_RECORD: Record<CareKind, 'farrier' | 'vet' | 'vaccination' | 'dental' | 'coggins' | 'other'> = { farrier: 'farrier', vet: 'vet', vaccinations: 'vaccination', dental: 'dental', coggins: 'coggins', other: 'other' };
+
 export interface CareVisit {
   date: Day;
   providerName: string;
@@ -34,6 +51,13 @@ export interface CareVisit {
   notes?: string;
   providerExpenseIds?: string[];
   reconciliation?: CareReconciliation | null;
+  kind?: CareKind;
+  time?: string;
+  /** Repeat every N weeks: completing offers the next appointment on that schedule. */
+  repeatWeeks?: number | null;
+  /** The day the appointment was completed (horses seen recorded). Money status stays in `status`. */
+  completedOn?: Day | null;
+  nextVisitId?: string | null;
 }
 export interface CareReconciliation { billedCents: number; farmCents: number; actualCents: number; paidToProviderCents: number; differenceCents: number }
 
@@ -51,12 +75,16 @@ async function mustVisit(b: PlanBuilder, visitId: string): Promise<Doc<CareVisit
 const amountOf = (l: CareLine): number => l.actualCents ?? l.estimateCents;
 
 /** Create or edit a visit. Billed lines cannot be removed or re-pointed here; use actual amounts instead. */
-export async function saveCareVisit(ctx: Ctx, input: { visitId: string; date: Day; providerName: string; categoryId: string; lines: Omit<CareLine, 'chargeId' | 'actualCents'>[]; notes?: string }): Promise<PostingPlan> {
+export async function saveCareVisit(ctx: Ctx, input: { visitId: string; date: Day; providerName: string; categoryId: string; lines: Omit<CareLine, 'chargeId' | 'actualCents' | 'seen'>[]; notes?: string; kind?: CareKind; time?: string; repeatWeeks?: number | null }): Promise<PostingPlan> {
   if (!ID.test(input.visitId)) throw new EngineError('bad-id', 'Invalid visit id');
   parseDay(input.date);
   if (!input.providerName?.trim()) throw new EngineError('provider-required', 'Who is the provider?');
   if (!input.categoryId) throw new EngineError('category-required', 'Choose a category');
   if (!input.lines.length) throw new EngineError('empty', 'Add at least one horse');
+  if (input.kind && !CARE_KINDS.includes(input.kind)) throw new EngineError('bad-kind', 'Choose the type of appointment');
+  if (input.repeatWeeks != null && (!Number.isInteger(input.repeatWeeks) || input.repeatWeeks < 1 || input.repeatWeeks > 104)) throw new EngineError('bad-repeat', 'Repeat every 1 to 104 weeks');
+  if (input.time && !/^\d{2}:\d{2}$/.test(input.time)) throw new EngineError('bad-time', 'Invalid time');
+  const extra = { ...(input.kind ? { kind: input.kind } : {}), time: input.time ?? '', repeatWeeks: input.repeatWeeks ?? null };
   const b = builder(ctx, 'saveCareVisit');
   const keys = new Set<string>();
   for (const l of input.lines) {
@@ -71,12 +99,13 @@ export async function saveCareVisit(ctx: Ctx, input: { visitId: string; date: Da
   const existing = await b.get<CareVisit>(`careVisits/${input.visitId}`);
   const lines: CareLine[] = input.lines.map((l) => ({ key: l.key, horseId: l.horseId, service: l.service.trim(), billTo: l.billTo, accountId: l.billTo === 'owner' ? l.accountId! : null, estimateCents: l.estimateCents, actualCents: null, chargeId: null }));
   if (!existing) {
-    b.create(`careVisits/${input.visitId}`, { date: input.date, providerName: input.providerName.trim(), categoryId: input.categoryId, status: 'planned', lines, notes: input.notes ?? '', providerExpenseIds: [], reconciliation: null } satisfies CareVisit);
+    b.create(`careVisits/${input.visitId}`, { date: input.date, providerName: input.providerName.trim(), categoryId: input.categoryId, status: 'planned', lines, notes: input.notes ?? '', providerExpenseIds: [], reconciliation: null, completedOn: null, ...extra } satisfies CareVisit);
     b.line({ label: `Care visit planned: ${lines.length} horse(s), estimated ${(lines.reduce((t, l) => t + l.estimateCents, 0) / 100).toFixed(2)}`, kind: 'info' });
     b.line({ label: 'Nothing is charged until you bill the owners.', kind: 'info' });
     return b.finish(`Planned care visit ${input.visitId}`);
   }
   if (existing.data.status === 'reconciled') throw new EngineError('reconciled', 'This visit is reconciled and closed');
+  if (existing.data.completedOn) throw new EngineError('completed', 'This appointment is completed. Correct amounts with the actual amounts instead.');
   if (existing.data.lines.some((l) => l.chargeId) && existing.data.date !== input.date) throw new EngineError('billed', 'The date cannot change after billing');
   for (const old of existing.data.lines) {
     if (!old.chargeId) continue;
@@ -85,7 +114,7 @@ export async function saveCareVisit(ctx: Ctx, input: { visitId: string; date: Da
     Object.assign(now, { chargeId: old.chargeId, estimateCents: old.estimateCents, actualCents: old.actualCents ?? null });
   }
   for (const now of lines) { const old = existing.data.lines.find((l) => l.key === now.key); if (old && !old.chargeId) now.actualCents = old.actualCents ?? null; }
-  b.update(existing, { date: input.date, providerName: input.providerName.trim(), categoryId: input.categoryId, lines, notes: input.notes ?? '' });
+  b.update(existing, { date: input.date, providerName: input.providerName.trim(), categoryId: input.categoryId, lines, notes: input.notes ?? '', ...extra });
   b.line({ label: 'Visit details updated', kind: 'info' });
   return b.finish(`Edited care visit ${input.visitId}`);
 }
@@ -103,7 +132,7 @@ export async function billCareVisit(ctx: Ctx, input: { visitId: string; accountI
   const lines = v.data.lines.map((l) => ({ ...l }));
   const byAccount = new Map<string, CareLine[]>();
   for (const l of lines) {
-    if (l.billTo !== 'owner' || l.chargeId || !l.accountId) continue;
+    if (l.billTo !== 'owner' || l.chargeId || !l.accountId || l.seen === false) continue;
     if (input.accountId && l.accountId !== input.accountId) continue;
     if (amountOf(l) === 0) continue;
     byAccount.set(l.accountId, [...(byAccount.get(l.accountId) ?? []), l]);
@@ -158,6 +187,71 @@ export async function recordCareActuals(ctx: Ctx, input: { visitId: string; actu
   b.update(v, { lines, status: complete ? 'completed' : v.data.status });
   if (complete) b.line({ label: 'All actual amounts entered.', kind: 'info' });
   return b.finish(`Care actuals for ${input.visitId}`);
+}
+
+/**
+ * Complete an appointment once for the whole group (R2-4): which horses were seen, a note and the
+ * actual amount for each, and the next appointment.
+ *  - A horse that was not seen costs nothing. If it was billed in advance, that charge is taken back
+ *    (removed from a draft, or credited against a finalized invoice). Nothing is billed for it later.
+ *  - Seen horses with an actual amount are corrected exactly as recordCareActuals does.
+ *  - Nothing new is billed here: billing stays a separate, reviewed step, so no charge is ever doubled.
+ *  - `nextDate` plans the next appointment for the same horses, with no charges.
+ * Horse history entries are written by the app after this succeeds (deterministic ids, so a retry
+ * never duplicates them).
+ */
+export async function completeCareVisit(ctx: Ctx, input: { visitId: string; seen: Record<string, boolean>; notes?: Record<string, string>; actuals?: Record<string, number>; nextDate?: Day | null }): Promise<PostingPlan> {
+  const b = builder(ctx, 'completeCareVisit');
+  const v = await mustVisit(b, input.visitId);
+  if (v.data.completedOn) throw new EngineError('completed', 'This appointment is already completed');
+  const lines = v.data.lines.map((l) => ({ ...l }));
+  for (const k of Object.keys(input.seen)) if (!lines.some((l) => l.key === k)) throw new EngineError('bad-key', 'Unknown horse on this appointment');
+  if (!lines.some((l) => input.seen[l.key] !== false)) throw new EngineError('none-seen', 'At least one horse must have been seen. Otherwise, change the date.');
+  if (input.nextDate) { parseDay(input.nextDate); if (input.nextDate <= v.data.date) throw new EngineError('bad-next', 'The next appointment must be after this one'); }
+  let seenCount = 0;
+  for (const l of lines) {
+    const seen = input.seen[l.key] !== false;
+    l.seen = seen;
+    l.note = (input.notes?.[l.key] ?? l.note ?? '').trim().slice(0, 500);
+    const horse = (await b.get<{ name: string }>(P.horse(l.horseId)))?.data.name ?? 'Horse';
+    if (!seen) {
+      if (l.chargeId) {
+        const ch = await b.must<Charge>(P.charge(l.chargeId), 'The care charge');
+        const inv = ch.data.invoiceId ? await b.get<Invoice>(P.invoice(ch.data.invoiceId)) : null;
+        if (inv?.data.status === 'finalized') l.chargeId = (await correctChargeAmount(b, ctx, ch, 0, `${horse} was not seen`, 'Care adjustment')).currentId;
+        else { await neutralizeCharge(b, ch, 'correction', `${horse} was not seen`, `memo_${ctx.commandId}_${l.key}`); l.chargeId = null; }
+      }
+      l.actualCents = 0;
+      b.line({ label: `${horse}: not seen, nothing charged`, kind: 'info' });
+      continue;
+    }
+    seenCount++;
+    const a = input.actuals?.[l.key];
+    if (a != null) {
+      requireCents(a, 'Actual amount');
+      const before = amountOf(l);
+      l.actualCents = a;
+      if (l.chargeId && a !== before) {
+        const ch = await b.must<Charge>(P.charge(l.chargeId), 'The care charge');
+        l.chargeId = (await correctChargeAmount(b, ctx, ch, a, `Actual amount for ${l.service}`, 'Care adjustment')).currentId;
+      }
+    }
+  }
+  const complete = lines.every((l) => l.actualCents != null);
+  let nextVisitId: string | null = null;
+  if (input.nextDate) {
+    nextVisitId = `n${ctx.commandId}`.slice(0, 40);
+    const next: CareVisit = {
+      date: input.nextDate, providerName: v.data.providerName, categoryId: v.data.categoryId, status: 'planned', notes: '', providerExpenseIds: [], reconciliation: null, completedOn: null,
+      ...(v.data.kind ? { kind: v.data.kind } : {}), time: v.data.time ?? '', repeatWeeks: v.data.repeatWeeks ?? null,
+      lines: v.data.lines.map((l) => ({ key: l.key, horseId: l.horseId, service: l.service, billTo: l.billTo, accountId: l.accountId ?? null, estimateCents: l.actualCents ?? l.estimateCents, actualCents: null, chargeId: null })),
+    };
+    b.create(`careVisits/${nextVisitId}`, next as unknown as Record<string, unknown>);
+    b.line({ label: `Next appointment planned for ${input.nextDate}`, kind: 'info' });
+  }
+  b.update(v, { lines, completedOn: ctx.today < v.data.date ? v.data.date : ctx.today, status: complete ? 'completed' : v.data.status, nextVisitId });
+  b.line({ label: `${seenCount} horse${seenCount === 1 ? '' : 's'} seen. Their history is updated.`, kind: 'info' });
+  return b.finish(`Completed care appointment ${input.visitId}`);
 }
 
 /** The provider was paid (C4): the only point at which a cash expense exists. */

@@ -136,7 +136,7 @@ export async function setBoardRunStatus(ctx: Ctx, input: { month: string; status
  * already applied to that month. The preview names the affected credit and, if
  * the board would fall below it, offers an auditable manual adjustment.
  */
-async function flagAppliedHorseUse(b: PlanBuilder, c: Charge, base: string, newAmount: number): Promise<void> {
+export async function flagAppliedHorseUse(b: PlanBuilder, c: Charge, base: string, newAmount: number): Promise<void> {
   const month = c.date.slice(0, 7);
   const applied = (await b.query<BoardCredit>('boardCredits', [['accountId', '==', c.accountId], ['kind', '==', 'applied']]))
     .filter((e) => e.data.date.startsWith(month));

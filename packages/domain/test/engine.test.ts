@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   MemoryStore, PostingPlan, PlanBuilder, financeSettings, Ctx, StalePreviewError, EngineError,
   completeLesson, reverseLessonSettlement, recordPackagePurchase, addTradeCredit,
-  createDraftInvoice, finalizeInvoice, voidInvoice, discardDraftInvoice, invoiceStatus,
+  createDraftInvoice, finalizeInvoice, voidInvoice, discardDraftInvoice, invoiceStatus, editDraftInvoice, addChargeToDraft, changeDraftLine, markInvoiceSent,
   recordPayment, applyAccountCredit, reverseAllocation, refundPayment, suggestAllocation,
   runBoardForAccount, correctBoardCharge, setBoardRunStatus,
   recordCharges, recordExpense, reverseExpense, adjustHorseUseCredit, recordOpeningBalance,
-  saveCareVisit, billCareVisit, recordCareActuals, payCareProvider, reconcileCareVisit, type CareVisit,
+  saveCareVisit, billCareVisit, recordCareActuals, payCareProvider, reconcileCareVisit, completeCareVisit, splitEvenly, type CareVisit,
   accountPosition, accountStatement, moneyPosition, cashSummary, chargesByCategory,
   type Charge, type Invoice, type Payment, type CreditMemo, type CreditLot, type BoardCredit, type Allocation,
 } from '../src';
@@ -272,6 +272,76 @@ describe('invoices and payments', () => {
     const id = plan.writes.find((w) => w.path.startsWith('invoices/'))!.path.split('/')[1]!;
     await run(discardDraftInvoice, { invoiceId: id });
     expect((await doc<Charge>('charges/lesson_L1_r0')).status).toBe('open');
+    checkInvariants();
+  });
+
+  it('R2-10: a draft can gain a charge, change a line and drop a line without losing the receivable', async () => {
+    lesson('L1', '2027-01-05');
+    await run(completeLesson, { lessonId: 'L1' });
+    await run(recordCharges, { accountId: 'acc1', day: '2027-01-10', sourceType: 'care', sourceId: 'v1', lines: [{ key: 'farrier', description: 'Trim', category: 'farrier', qty: 1, unitCents: 6000 }] });
+    const plan = await run(createDraftInvoice, { accountId: 'acc1', chargeIds: ['lesson_L1_r0', 'care_v1_farrier_r0'], issueDate: TODAY });
+    const id = plan.writes.find((w) => w.path.startsWith('invoices/'))!.path.split('/')[1]!;
+    const owedBefore = position('acc1').balanceDueCents;
+    // Add a charge straight onto the draft: the client now owes more, and the draft total follows.
+    await run(addChargeToDraft, { invoiceId: id, description: 'Fly spray', category: 'other', qty: 2, unitCents: 1250, day: TODAY });
+    let inv = await doc<Invoice>(`invoices/${id}`);
+    expect(inv.totalCents).toBe(7500 + 6000 + 2500);
+    expect(position('acc1').balanceDueCents).toBe(owedBefore + 2500);
+    checkInvariants();
+    // Care lines are corrected on the visit; other lines can change here.
+    await expect(changeDraftLine(ctx(), { invoiceId: id, chargeId: 'care_v1_farrier_r0', newAmountCents: 6500, reason: 'x' })).rejects.toThrow(/Barn Care/);
+    const spray = inv.chargeIds.find((c) => c.startsWith('custom_'))!;
+    await run(changeDraftLine, { invoiceId: id, chargeId: spray, newAmountCents: 3000, reason: 'Three bottles' });
+    inv = await doc<Invoice>(`invoices/${id}`);
+    expect(inv.totalCents).toBe(7500 + 6000 + 3000);
+    expect(inv.chargeIds).not.toContain(spray);
+    checkInvariants();
+    // Lesson lines are changed from the lesson, not here.
+    await expect(changeDraftLine(ctx(), { invoiceId: id, chargeId: 'lesson_L1_r0', newAmountCents: 5000, reason: 'x' })).rejects.toThrow(/lesson or package/);
+    // Take the lesson off the draft: it is still owed and waits to be invoiced.
+    const owed = position('acc1').balanceDueCents;
+    await run(editDraftInvoice, { invoiceId: id, remove: ['lesson_L1_r0'] });
+    expect((await doc<Charge>('charges/lesson_L1_r0')).status).toBe('open');
+    expect(position('acc1').balanceDueCents).toBe(owed);
+    checkInvariants();
+    // Finalize: the snapshot has exactly the lines left, and it can no longer be edited.
+    await run(finalizeInvoice, { invoiceId: id, snapshot: {} });
+    inv = await doc<Invoice>(`invoices/${id}`);
+    expect(inv.lines!.map((l) => l.amountCents).sort()).toEqual([3000, 6000]);
+    await expect(addChargeToDraft(ctx(), { invoiceId: id, description: 'x', category: 'other', qty: 1, unitCents: 100, day: TODAY })).rejects.toThrow(/draft/);
+    await expect(changeDraftLine(ctx(), { invoiceId: id, chargeId: inv.chargeIds[0]!, newAmountCents: 100, reason: 'x' })).rejects.toThrow(/draft/);
+    checkInvariants();
+  });
+
+  it('R2-10: marking sent records the day only, never before the invoice date or in the future, and can be undone', async () => {
+    lesson('L1', '2027-01-05');
+    await run(completeLesson, { lessonId: 'L1' });
+    const id = await invoiceAll('acc1', '2027-01-20');
+    const before = await doc<Invoice>(`invoices/${id}`);
+    await expect(markInvoiceSent(ctx(), { invoiceId: id, day: '2027-01-19' })).rejects.toThrow(/before its date/);
+    await expect(markInvoiceSent(ctx(), { invoiceId: id, day: '2027-02-02' })).rejects.toThrow(/future/);
+    const plan = await run(markInvoiceSent, { invoiceId: id, day: '2027-01-22' });
+    const w = plan.writes.find((x) => x.path === `invoices/${id}`)!;
+    expect(Object.keys(w.data).filter((k) => !['rev', 'updatedAt', 'updatedBy', 'commandId'].includes(k))).toEqual(['sentOn']);
+    const after = await doc<Invoice>(`invoices/${id}`);
+    expect(after.sentOn).toBe('2027-01-22');
+    expect(after.totalCents).toBe(before.totalCents);
+    await run(markInvoiceSent, { invoiceId: id, day: null });
+    expect((await doc<Invoice>(`invoices/${id}`)).sentOn).toBeNull();
+    checkInvariants();
+  });
+
+  it('R2-10: paying in full twice is refused, so a double tap cannot record two payments', async () => {
+    lesson('L1', '2027-01-05');
+    await run(completeLesson, { lessonId: 'L1' });
+    const id = await invoiceAll('acc1');
+    const pay = { accountId: 'acc1', day: TODAY, amountCents: 7500, method: 'check', allocations: [{ invoiceId: id, amountCents: 7500 }] };
+    const a = await recordPayment(ctx(), pay);
+    const b = await recordPayment(ctx(), pay);                       // prepared from the same screen before the first saved
+    await store.commit(a);
+    await expect(store.commit(b)).rejects.toThrow();                // the invoice changed underneath it
+    expect(invoiceStatus(await doc<Invoice>(`invoices/${id}`), TODAY)).toBe('paid');
+    await expect(recordPayment(ctx(), pay)).rejects.toThrow(/outstanding/);
     checkInvariants();
   });
 
@@ -541,6 +611,57 @@ describe('care visits (C1–C6)', () => {
     await expect(reconcileCareVisit(ctx(), { visitId: 'v1' })).rejects.toThrow(/differ by 5.00/);
     await run(reconcileCareVisit, { visitId: 'v1', acceptDifference: true });
     expect((await doc<CareVisit>('careVisits/v1')).reconciliation).toMatchObject({ billedCents: 6000, farmCents: 6000, paidToProviderCents: 12500, differenceCents: 500 });
+  });
+
+  it('R2-4: a group appointment is completed once; a horse not seen is never charged, even if billed in advance', async () => {
+    store.seed('horses/h4', { name: 'Juniper', classifications: ['private'], ownerAccountId: 'acc1' });
+    await run(saveCareVisit, { visitId: 'v1', date: '2027-01-20', providerName: 'Smith Farrier', categoryId: 'care_farrier', kind: 'farrier', repeatWeeks: 6, lines: [
+      { key: 'l0', horseId: 'h1', service: 'Trim', billTo: 'owner', accountId: 'acc2', estimateCents: 5000 },
+      { key: 'l1', horseId: 'h3', service: 'Trim', billTo: 'owner', accountId: 'acc1', estimateCents: 5000 },
+      { key: 'l2', horseId: 'h4', service: 'Trim', billTo: 'owner', accountId: 'acc1', estimateCents: 5000 },
+      { key: 'l3', horseId: 'h2', service: 'Trim', billTo: 'farm', estimateCents: 5000 },
+    ] });
+    await run(billCareVisit, { visitId: 'v1' });                                   // farrier advance billing
+    const acc2Inv = invoicesOf('acc2')[0]!.id;
+    await run(finalizeInvoice, { invoiceId: acc2Inv, snapshot: {} });               // Biscuit's owner already has a final invoice
+    expect(position('acc1').receivableCents).toBe(10000);
+    // Biscuit (finalized) and Juniper (draft) were not seen; Clover got front shoes.
+    await run(completeCareVisit, { visitId: 'v1', seen: { l0: false, l2: false }, notes: { l1: 'Lost a shoe, reset fronts' }, actuals: { l1: 12000, l3: 5000 }, nextDate: '2027-03-03' });
+    const v = await doc<CareVisit>('careVisits/v1');
+    expect(v.completedOn).toBe(TODAY);
+    expect(v.lines.map((l) => l.seen)).toEqual([false, true, false, true]);
+    expect(v.lines.find((l) => l.key === 'l1')!.note).toBe('Lost a shoe, reset fronts');
+    expect(v.status).toBe('completed');                                              // every line now has an amount
+    expect(position('acc1').receivableCents).toBe(12000);                           // Juniper's estimate removed; Clover at actual
+    expect(position('acc2').balanceDueCents).toBe(0);                               // Biscuit credited against the final invoice
+    expect(invoiceStatus(await doc<Invoice>(`invoices/${acc2Inv}`), TODAY)).toBe('paid');
+    // The next appointment is planned for the same horses with no charges.
+    const next = await doc<CareVisit>(`careVisits/${v.nextVisitId}`);
+    expect(next).toMatchObject({ date: '2027-03-03', status: 'planned', kind: 'farrier', repeatWeeks: 6, completedOn: null });
+    expect(next.lines.every((l) => l.chargeId === null && l.actualCents === null)).toBe(true);
+    // Billing again never doubles anything, and a completed appointment cannot be completed twice.
+    await expect(billCareVisit(ctx(), { visitId: 'v1' })).rejects.toThrow(/already billed/);
+    await expect(completeCareVisit(ctx(), { visitId: 'v1', seen: {} })).rejects.toThrow(/already completed/);
+    checkInvariants();
+  });
+
+  it('R2-4: completing before billing leaves unseen horses out of the bill entirely', async () => {
+    await run(saveCareVisit, { visitId: 'v1', date: '2027-01-20', providerName: 'Dr. Vet', categoryId: 'care_vet', kind: 'vaccinations', lines: [
+      { key: 'l0', horseId: 'h1', service: 'Spring vaccines', billTo: 'owner', accountId: 'acc2', estimateCents: 9000 },
+      { key: 'l1', horseId: 'h3', service: 'Spring vaccines', billTo: 'owner', accountId: 'acc1', estimateCents: 9000 },
+    ] });
+    await expect(completeCareVisit(ctx(), { visitId: 'v1', seen: { l0: false, l1: false } })).rejects.toThrow(/At least one/);
+    await run(completeCareVisit, { visitId: 'v1', seen: { l0: false } });
+    await run(billCareVisit, { visitId: 'v1' });
+    expect(invoicesOf('acc2')).toHaveLength(0);
+    expect(invoicesOf('acc1')).toMatchObject([{ totalCents: 9000 }]);
+    await expect(run(saveCareVisit, { visitId: 'v1', date: '2027-01-20', providerName: 'Dr. Vet', categoryId: 'care_vet', lines: [{ key: 'l1', horseId: 'h3', service: 'x', billTo: 'farm', estimateCents: 1 }] })).rejects.toThrow(/completed/);
+    checkInvariants();
+  });
+
+  it('a shared cost splits to the cent', () => {
+    expect(splitEvenly(10000, 3)).toEqual([3334, 3333, 3333]);
+    expect(splitEvenly(10000, 3).reduce((a, b) => a + b, 0)).toBe(10000);
   });
 
   it('validates input and protects billed lines', async () => {
