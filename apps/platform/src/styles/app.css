@@ -318,3 +318,10 @@ table.feed tr:first-child th, table.feed tr:first-child td { border-top: 0; }
   .feed-chart tr { break-inside: avoid; }
   body { background: #fff; }
 }
+
+/* New version notice: sits above the tab bar, never over the page's own buttons for long. */
+.update-notice { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 60;
+  display: flex; align-items: center; gap: 12px; background: #191919; color: #f7f3ea; border: 1px solid var(--sce-gold, #b89b5e);
+  padding: 8px 10px 8px 16px; border-radius: 999px; box-shadow: 0 6px 20px rgba(0,0,0,.25); font-size: .9rem; max-width: calc(100vw - 24px); }
+.update-notice .btn { background: var(--sce-gold, #b89b5e); color: #191919; border-color: transparent; }
+@media (min-width: 960px) { .update-notice { bottom: 20px; } }

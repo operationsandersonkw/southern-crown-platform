@@ -1,3 +1,4 @@
+import { UpdateNotice } from './ui/UpdateNotice';
 import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth, useProfile } from './lib/auth';
@@ -113,5 +114,5 @@ function Gate() {
 }
 
 export function App() {
-  return <AuthProvider><BrowserRouter><Gate /></BrowserRouter></AuthProvider>;
+  return <AuthProvider><BrowserRouter><Gate /><UpdateNotice /></BrowserRouter></AuthProvider>;
 }

@@ -7,9 +7,15 @@ import { useEffect } from 'react';
 
 export const UNSAVED_MESSAGE = 'You have changes that are not saved yet. Leave without saving?';
 
+/** How many screens currently hold unsaved changes. The app never auto-refreshes while this is above 0. */
+let dirtyScreens = 0;
+export const hasUnsavedChanges = () => dirtyScreens > 0;
+
 export function useUnsavedWarning(dirty: boolean, message = UNSAVED_MESSAGE): void {
   useEffect(() => {
     if (!dirty) return;
+    dirtyScreens++;
+    const release = () => { dirtyScreens = Math.max(0, dirtyScreens - 1); };
     const onBeforeUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
     const onClick = (e: MouseEvent) => {
       const a = (e.target as Element | null)?.closest?.('a[href]');
@@ -18,6 +24,6 @@ export function useUnsavedWarning(dirty: boolean, message = UNSAVED_MESSAGE): vo
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     document.addEventListener('click', onClick, true);   // runs before React Router's link handler
-    return () => { window.removeEventListener('beforeunload', onBeforeUnload); document.removeEventListener('click', onClick, true); };
+    return () => { release(); window.removeEventListener('beforeunload', onBeforeUnload); document.removeEventListener('click', onClick, true); };
   }, [dirty, message]);
 }

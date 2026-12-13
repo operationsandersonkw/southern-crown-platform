@@ -9,6 +9,7 @@ import { useUnsavedWarning } from '../lib/unsaved';
 import { Card, Empty, Field, Page, Segmented } from '../ui/kit';
 import { FormSheet } from '../ui/FormSheet';
 import { toast } from '../ui/toast';
+import { BUILD } from '../lib/appUpdate';
 
 /**
  * Settings (Assignment B). Every setting has exactly one home:
@@ -368,7 +369,28 @@ function AccountSettings() {
       <Card title="Security">
         <p className="small" style={{ margin: 0 }}>Your records are private to your barn, protected by sign-in and by access rules enforced on the server. Two-step sign-in will be switched on before real client and payment records are added.</p>
       </Card>
+      <AppVersionCard />
     </Page>
+  );
+}
+
+function AppVersionCard() {
+  const [checking, setChecking] = useState(false);
+  const check = async () => {
+    setChecking(true);
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      await reg?.update();
+      await new Promise((r) => setTimeout(r, 1500));
+      toast(reg?.waiting ? 'A new version is ready. Tap Refresh at the bottom of the screen.' : 'You have the latest version');
+    } catch { toast('Could not check right now. Try again when you are online.'); } finally { setChecking(false); }
+  };
+  return (
+    <Card title="App version">
+      <p className="small" style={{ marginTop: 0 }}>Version <span className="num" data-testid="build">{BUILD}</span></p>
+      <p className="hint">The app updates itself when it opens. If someone asks which version you have, this is it.</p>
+      <button className="btn btn-quiet btn-sm" onClick={check} disabled={checking}>{checking ? 'Checking…' : 'Check for updates'}</button>
+    </Card>
   );
 }
 

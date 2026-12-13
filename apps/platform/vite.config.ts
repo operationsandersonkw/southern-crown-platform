@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { readFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 import type { Plugin } from 'vite';
 
 /** Demo and emulator builds only: the sample photo for the storage proof of concept (D60). */
@@ -20,6 +21,13 @@ function labAssets(enabled: boolean): Plugin {
 
 const MODES = ['business', 'demo', 'emulator'];
 
+function buildId(): string {
+  if (process.env.SCE_BUILD_ID) return process.env.SCE_BUILD_ID;
+  let sha = (process.env.GITHUB_SHA ?? '').slice(0, 7);
+  if (!sha) { try { sha = execSync('git rev-parse --short=7 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { sha = 'local'; } }
+  return `${sha} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+}
+
 export default defineConfig(({ mode }) => {
   // Every build must name its Firebase environment; there is no default (D41).
   if (!MODES.includes(mode)) throw new Error(`Refused: unknown or missing environment "${mode}". Use business, demo or emulator.`);
@@ -29,7 +37,10 @@ export default defineConfig(({ mode }) => {
       react(),
       labAssets(mode !== 'business'),
       VitePWA({
-        registerType: 'autoUpdate',
+        // The app decides when to switch to a new version (lib/appUpdate.ts), so a refresh never
+        // interrupts unsaved work. injectRegister null: registration happens in the app.
+        registerType: 'prompt',
+        injectRegister: null,
         manifest: {
           name: demo ? 'Southern Crown (Demo)' : 'Southern Crown',
           short_name: demo ? 'SC Demo' : 'Southern Crown',
@@ -57,7 +68,7 @@ export default defineConfig(({ mode }) => {
         },
       }),
     ],
-    define: { __SCE_ENV__: JSON.stringify(mode) },
+    define: { __SCE_ENV__: JSON.stringify(mode), __SCE_BUILD__: JSON.stringify(buildId()) },
     server: { port: 5173, strictPort: true },
     build: { sourcemap: false },
   };

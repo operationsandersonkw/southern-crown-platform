@@ -20,6 +20,14 @@ if (what !== 'rules') {
   const bundle = (await Promise.all(js.map(async (s) => (await fetch(origin + s)).text()))).join('');
   ok(bundle.includes(p.key), 'served bundle uses this project’s config');
   for (const [name, other] of Object.entries(PROJECTS)) if (name !== target && !(target === 'business' && name === 'website')) ok(!bundle.includes(other.key), `served bundle does not contain the ${name} project`);
+  if (target !== 'website') {
+    // App updates (R2-1): pages and the service worker are always revalidated; hashed files cache for a year.
+    const deep = await fetch(`${origin}/lessons?check=${Date.now()}`);
+    ok(/no-cache/.test(deep.headers.get('cache-control') ?? ''), `app pages are always revalidated (${deep.headers.get('cache-control')})`);
+    const sw = await fetch(`${origin}/sw.js`);
+    ok(sw.ok && /no-cache/.test(sw.headers.get('cache-control') ?? ''), 'service worker is always revalidated');
+    if (js[0]) { const a = await fetch(origin + js[0]); ok(/immutable/.test(a.headers.get('cache-control') ?? ''), `hashed files are cached long-term (${a.headers.get('cache-control')})`); }
+  }
   const robots = await (await fetch(`${origin}/robots.txt`)).text();
   ok(/Disallow: \//.test(robots), 'robots.txt disallows everything');
   const reserved = await fetch(`https://${p.id}.firebaseapp.com/__/auth/handler`);
