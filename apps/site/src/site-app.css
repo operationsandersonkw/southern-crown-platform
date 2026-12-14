@@ -2,7 +2,7 @@
 body { margin: 0; background: var(--sce-cream); color: var(--sce-ink); font-family: var(--sce-font-body); }
 .holding { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 32px; gap: 6px; }
 .holding-mark { font-family: 'Cinzel', serif; letter-spacing: .28em; text-transform: uppercase; font-size: clamp(1.6rem, 6vw, 2.6rem); color: var(--sce-primary); }
-.holding-sub { letter-spacing: .2em; text-transform: uppercase; font-size: .8rem; color: var(--sce-gold); margin-bottom: 18px; }
+.holding-sub { letter-spacing: .2em; text-transform: uppercase; font-size: .8rem; color: var(--sce-accent); margin-bottom: 18px; }
 .holding h1 { font-family: var(--sce-font-display); font-weight: 600; font-size: 1.8rem; margin: 10px 0 0; }
 .holding p { max-width: 36ch; color: var(--sce-ink-muted); }
 .holding-links { display: flex; gap: 18px; }

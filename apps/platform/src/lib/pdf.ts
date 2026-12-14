@@ -13,7 +13,7 @@ function cssColor(name: string, fallback: RGB): RGB {
   return m ? [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16)] : fallback;
 }
 let PRIMARY: RGB = [25, 25, 25];   // soft black #191919
-let GOLD: RGB = [201, 164, 99];    // antique gold
+let GOLD: RGB = [109, 10, 145];    // accent: CF purple #6D0A91
 const INK: RGB = [25, 25, 25];
 const MUTED: RGB = [87, 81, 74];
 const LINE: [number, number, number] = [221, 211, 195];
@@ -45,7 +45,7 @@ export const pdfDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDate
 
 export async function renderPdf(d: PdfDoc): Promise<Blob> {
   PRIMARY = cssColor('--sce-primary', [25, 25, 25]);
-  GOLD = cssColor('--sce-gold', [201, 164, 99]);
+  GOLD = cssColor('--sce-accent', [109, 10, 145]);
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
   const W = pdf.internal.pageSize.getWidth();

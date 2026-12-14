@@ -22,7 +22,7 @@ export const Card = ({ title, children, action, className = '' }: { title?: stri
 );
 export const Money = ({ c, signed }: { c: number | null | undefined; signed?: boolean }) => <span className="num">{signed && (c ?? 0) > 0 ? '+' : ''}{formatCents(c ?? 0)}</span>;
 export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>;
-export const Badge = ({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'warn' | 'good' | 'bad' | 'gold' }) => <span className={`badge badge-${tone}`}>{children}</span>;
+export const Badge = ({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'warn' | 'good' | 'bad' | 'accent' }) => <span className={`badge badge-${tone}`}>{children}</span>;
 
 export function Field({ label, hint, ...p }: { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
   const id = useId();

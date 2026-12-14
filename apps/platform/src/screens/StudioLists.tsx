@@ -24,7 +24,7 @@ function annBadge(a: SiteAnnouncement, today: string) {
   if (a.placeholder) return <Badge tone="warn">Placeholder</Badge>;
   if (a.state === 'internal') return <Badge>Private</Badge>;
   const s = dateStatus(a, today);
-  return s === 'ended' ? <Badge tone="bad">Ended</Badge> : s === 'scheduled' ? <Badge tone="gold">Scheduled</Badge> : <Badge tone="good">On my website</Badge>;
+  return s === 'ended' ? <Badge tone="bad">Ended</Badge> : s === 'scheduled' ? <Badge tone="accent">Scheduled</Badge> : <Badge tone="good">On my website</Badge>;
 }
 function quoteBadge(t: SiteTestimonial) {
   if (t.state === 'disabled') return <Badge tone="bad">Hidden</Badge>;

@@ -88,7 +88,7 @@ export function ClientDetail() {
 
       {linked.length > 0 && (
         <Card title="Horses">
-          <ul className="list">{linked.map(({ h, role }) => <li key={h.id}><Link className="rowlink" to={`/horses/${h.id}`}><HorseAvatar h={h} size={40} /><span className="grow"><span className="title">{h.name}</span><br /><span className="sub">{role}{h.stall ? ` · Stall ${h.stall}` : ''}</span></span>{h.lessonUse?.creditEligible && <Badge tone="gold">earns horse-use credit</Badge>}<span aria-hidden="true">›</span></Link></li>)}</ul>
+          <ul className="list">{linked.map(({ h, role }) => <li key={h.id}><Link className="rowlink" to={`/horses/${h.id}`}><HorseAvatar h={h} size={40} /><span className="grow"><span className="title">{h.name}</span><br /><span className="sub">{role}{h.stall ? ` · Stall ${h.stall}` : ''}</span></span>{h.lessonUse?.creditEligible && <Badge tone="accent">earns horse-use credit</Badge>}<span aria-hidden="true">›</span></Link></li>)}</ul>
           {boardCredits.data.length > 0 && <p className="small muted">Horse-use history: {boardCredits.data.length} entries, balance {formatCents(boardCredits.data.reduce((t, e) => t + e.amountCents, 0))}.</p>}
         </Card>
       )}

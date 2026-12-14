@@ -2,13 +2,13 @@
    Every value here can be overridden at runtime from Settings > Brand & Appearance.
    Contrast ratios are estimates; they are verified with an automated contrast audit in P2. */
 :root {
-  /* Brand palette. Primary soft black (approved Dec 2026); antique gold, warm ivory, taupe retained.
-     SECONDARY IS A NEUTRAL PLACEHOLDER until Esther chooses (hunter green or navy are candidates). */
+  /* Brand palette: Esther's barn colors, confirmed Dec 14 2026: black, royal blue, and accents of
+     cystic fibrosis purple (#6D0A91, the CF community purple). Warm ivory and taupe are neutrals. */
   --sce-primary: #191919;      /* soft black */
-  --sce-secondary: #5E5243;    /* placeholder: deep saddle taupe */
+  --sce-secondary: #2F55D4;    /* royal blue: main buttons, links, checkboxes */
   --sce-taupe: #B8A892;
   --sce-cream: #F7F3EA;        /* warm ivory */
-  --sce-gold: #C9A463;         /* antique gold */
+  --sce-accent: #6D0A91;       /* CF purple: highlights, badges, PDF rules */
 
   /* Derived neutrals */
   --sce-ink: #191919;          /* body text on ivory */
@@ -16,7 +16,8 @@
   --sce-line: #DDD3C3;         /* hairlines */
   --sce-paper: #FFFFFF;
   --sce-on-primary: #F7F3EA;   /* text on soft black */
-  --sce-gold-text: #8A6A2E;    /* gold dark enough to use as text on cream */
+  --sce-accent-text: var(--sce-accent);   /* purple is dark enough to use as text on ivory */
+  --sce-accent-light: #C29BD6;  /* fallback: purple lightened for use on black */
   --sce-danger: #9B2C2C;
   --sce-success: #2F5A3A;
 
@@ -33,4 +34,8 @@
   --sce-radius-sm: 4px; --sce-radius: 8px; --sce-radius-lg: 14px;
   --sce-touch: 48px;
   --sce-shadow: 0 1px 2px rgba(25, 25, 25, .06), 0 4px 16px rgba(25, 25, 25, .07);
+}
+/* The light accent follows whatever accent is chosen in Settings, so it stays readable on black. */
+@supports (color: color-mix(in srgb, red, white)) {
+  :root { --sce-accent-light: color-mix(in srgb, var(--sce-accent) 42%, white); }
 }
