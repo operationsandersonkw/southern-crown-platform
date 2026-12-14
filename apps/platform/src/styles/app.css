@@ -66,7 +66,7 @@ a { color: var(--sce-secondary); }
 .segmented button.on { background: var(--sce-primary); color: var(--sce-cream); }
 
 .badge { display: inline-block; font-size: .72rem; font-weight: 700; letter-spacing: .03em; padding: 2px 8px; border-radius: 99px; background: #EEE7DA; color: var(--sce-ink); vertical-align: middle; }
-.badge-warn { background: #F4E6C8; color: #6B4E14; } .badge-good { background: #DDEADF; color: var(--sce-success); }
+.badge-warn { background: #F4E6C8; color: #6B4E14; } .badge-good { background: #E2E8FA; color: var(--sce-success); }
 .badge-bad { background: #F3DCDC; color: var(--sce-danger); } .badge-accent { background: var(--sce-accent); color: #fff; }
 .empty { color: var(--sce-ink-muted); font-style: italic; margin: 6px 0; }
 .notice { background: #F4E6C8; border-radius: var(--sce-radius); padding: 10px 12px; font-size: .9rem; }
@@ -88,7 +88,7 @@ a { color: var(--sce-secondary); }
 .sheet-actions .btn { flex: 1; }
 
 .toast { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); max-width: 620px; margin: 0 auto; padding: 12px 14px; border-radius: var(--sce-radius); z-index: 60; box-shadow: var(--sce-shadow); display: flex; justify-content: space-between; gap: 10px; cursor: pointer; }
-.toast-error { background: var(--sce-danger); color: #fff; } .toast-ok { background: var(--sce-success); color: #fff; }
+.toast-error { background: var(--sce-danger); color: #fff; } .toast-ok { background: var(--sce-primary); color: var(--sce-on-primary); border-left: 4px solid var(--sce-accent-light); }
 .toast-x { text-decoration: underline; font-size: .85rem; }
 
 .gate { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--sce-primary); }
@@ -297,7 +297,7 @@ table.feed tr:first-child th, table.feed tr:first-child td { border-top: 0; }
 .steps li span { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--sce-line); display: flex; align-items: center; justify-content: center; font-weight: 700; background: var(--sce-paper); }
 .steps li.now { color: var(--sce-primary); font-weight: 700; }
 .steps li.now span { border-color: var(--sce-primary); background: var(--sce-primary); color: var(--sce-on-primary); }
-.steps li.done span { border-color: var(--sce-success); background: var(--sce-success); color: #fff; }
+.steps li.done span { border-color: var(--sce-secondary); background: var(--sce-secondary); color: #fff; }
 
 /* Allergies & restrictions: a calm but visible warning. */
 .card-alert { border-left: 4px solid #b4572e; background: #fdf6f2; }

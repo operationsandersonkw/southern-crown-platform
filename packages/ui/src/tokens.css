@@ -19,7 +19,7 @@
   --sce-accent-text: var(--sce-accent);   /* purple is dark enough to use as text on ivory */
   --sce-accent-light: #C29BD6;  /* fallback: purple lightened for use on black */
   --sce-danger: #9B2C2C;
-  --sce-success: #2F5A3A;
+  --sce-success: #2442B0;      /* "done" states: deep royal blue (no green in the barn palette) */
 
   /* Typography (free, self-hosted) */
   --sce-font-brand: 'Cinzel', 'Times New Roman', serif;
